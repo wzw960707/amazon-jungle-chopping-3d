@@ -41,13 +41,18 @@ export class Fishing{
   private catchModels:T.Group[]=[]
   private rods:T.Mesh[]=[]
   private float:T.Mesh
-  private target=new V(-5.66,-.09,.37)
+  readonly stance=new V()
+  readonly target=new V()
+  private landing=new V()
+  private rodAxis=new V()
+  private up=new V(0,1,0)
+  get yaw(){return this.data.camp.level?.59:.93}
   private line=new T.Line(new T.BufferGeometry().setFromPoints([new V(),new V()]),new T.LineBasicMaterial({color:0xebffdc,transparent:true,opacity:.72}))
   private ripples:T.Mesh[]=[]
   private drops=new T.InstancedMesh(new T.OctahedronGeometry(.036),new T.MeshBasicMaterial({color:0xb1fbff}),24)
   private dummy=new T.Object3D()
   private spray=3
-  private origin=new V(-3.49,1.27,2.96)
+  private origin=new V()
   private grip=new V()
   get raise(){
     return this.phase==='caught'?1-smooth(this.elapsed,.5,1.5):this.phase==='casting'?1-smooth(this.elapsed,0,.56):0
@@ -82,19 +87,36 @@ export class Fishing{
     b.ball(new V(0,.42,0),.047,.047,.047,0xff6222)
     this.float=b.mesh(unlit,false)
     this.line.frustumCulled=this.drops.frustumCulled=false
-    for(let i=0;i<3;i++)this.ripples.push(new T.Mesh(new T.RingGeometry(.966,1,36).rotateX(-PI/2),new T.MeshBasicMaterial({color:0xc6ffff,transparent:true,depthWrite:false})))
+    for(let i=0;i<3;i++)this.ripples.push(new T.Mesh(new T.RingGeometry(.935,1,48).rotateX(-PI/2),new T.MeshBasicMaterial({color:0xc6ffff,transparent:true,depthWrite:false})))
     for(const o of [this.float,this.line,this.drops,...this.ripples]){o.visible=false;dynamic(scene,o)}
   }
-  get window(){return [2.1,2.55,3][this.data.camp.gear]+(navigator.hardwareConcurrency<=2?2:0)}
+  get window(){return [3.6,4.3,5][this.data.camp.gear]+(navigator.hardwareConcurrency<=2?1:0)}
+  get canCast(){
+    return this.phase==='ready'||this.phase==='miss'||this.phase==='caught'&&this.elapsed>=1.16
+  }
   private set(p:Phase){this.phase=p;this.elapsed=0}
   toggle(enter:boolean){
+    if(this.active===enter)return
     this.active=enter
     this.set('ready');this.spray=3
+    if(!enter)return
+    // The starter spot stands on the bank. The built deck is 62 cm higher.
+    if(this.data.camp.level){
+      this.stance.set(-3.86,.62,2.98)
+      this.origin.set(-3.49,1.27,2.96)
+      this.target.set(-5.66,-.09,.37)
+      this.landing.set(-4.62,1.47,1.59)
+    }else{
+      this.stance.set(-2.91,-.02,1)
+      this.origin.set(-3.04,1.03,.43)
+      this.target.set(-5.82,-.09,-1.19)
+      this.landing.set(-4.33,1.09,-.12)
+    }
+    this.hook.copy(this.target)
   }
   action(){
     if(!this.active)return
     const c=this.data.camp
-    if(this.phase==='casting'||this.phase==='caught'&&this.elapsed<1.12)return
     if(this.phase==='bite'){
       this.set('caught')
       c.basket[this.index]++;c.caught[this.index]++
@@ -102,9 +124,9 @@ export class Fishing{
       record(this.data.voyage,'fish',this.index)
       this.audio.splash(true);save(this.data)
       this.onCatch(this.index)
-    }else if(this.phase==='wait'){
-      this.set('miss')
-    }else{
+    }else if(this.canCast){
+      // Early taps during the cast, wait or lift don't consume another bait
+      // or pull an empty hook out of the water.
       if(this.data.voyage.bait){
         this.index=Math.random()<(this.world.night?.46:.31)?4:3
         this.data.voyage.bait=false
@@ -115,7 +137,7 @@ export class Fishing{
       this.audio.windup(false)
     }
   }
-  tick(dt:number,t:number){
+  tick(dt:number,t:number,paused:boolean){
     const c=this.data.camp
     const low=!this.data.quality||navigator.hardwareConcurrency<=2
     this.fishers.forEach((o,i)=>{
@@ -127,12 +149,13 @@ export class Fishing{
       o.rotation.y=Math.atan2(-cos(a),-sin(a))
       o.children[1].rotation.y=sin(t*8+i)*.57
     })
+    if(paused)dt=0
     this.elapsed+=dt
     if(this.phase==='casting'&&this.elapsed>=.61){
       this.set('wait');this.spray=0;this.audio.splash()
     }
     if(this.phase==='wait'&&this.elapsed>=this.duration){
-      this.set('bite');this.audio.confirm();this.spray=0
+      this.set('bite');this.audio.bite();this.spray=0
     }
     if(this.phase==='bite'&&this.elapsed>this.window)this.set('miss')
     const e=this.elapsed,p=this.phase,up=p==='caught',bite=p==='bite'
@@ -145,21 +168,24 @@ export class Fishing{
     if(!this.active)return
     const rod=this.rods[c.gear]
     const raise=this.raise
-    const axis=new V(-.76,.21+.81*raise,-1.17+.78*raise).normalize()
+    const yaw=this.yaw
+    const axis=this.rodAxis.set(-sin(yaw),.16+1.06*raise+(bite?.055*sin(t*22):0),-cos(yaw)).normalize()
     rod.position.copy(this.data.third?this.grip:this.origin)
-    rod.quaternion.setFromUnitVectors(new V(0,1,0),axis)
+    rod.quaternion.setFromUnitVectors(this.up,axis)
     this.tip.copy(rod.position).addScaledVector(axis,1.93)
     const a=p==='casting'?smooth(e,0,.61):1
     this.hook.copy(this.tip).lerp(this.target,a)
-    this.hook.y+=sin(a*PI)*1.59+(bite?-.11+.117*sin(t*28):.028*sin(t*4))
+    this.hook.y+=sin(a*PI)*1.08+(bite?-.063+.12*sin(t*22):.028*sin(t*4))
     this.float.position.copy(this.hook)
+    this.float.scale.setScalar(bite?1.25+.12*sin(t*13):1)
     this.float.rotation.z=bite?.46*sin(t*17):.13*sin(t*3)
     if(up){
       const u=smooth(e,0,1.16)
-      this.hook.copy(this.target).lerp(new V(-4.62,1.47,1.59),u)
+      this.hook.copy(this.target).lerp(this.landing,u)
       this.hook.y+=sin(PI*u)*.89
       const obj=this.catchModels[this.index]
       obj.position.copy(this.hook)
+      obj.scale.setScalar(fish[this.index].size*(1-smooth(e,2.32,2.7)))
       obj.rotation.set(.32*sin(e*17),-.53+.47*sin(e*8),.38*sin(e*15))
       obj.children[1].rotation.y=.8*sin(t*24)
     }

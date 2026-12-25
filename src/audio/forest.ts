@@ -176,6 +176,11 @@ export class ForestAudio {
       this.sweep(246+i*32,87,.36,.16,.26+i*.23)
     }
   }
+  bite(){
+    if(!this.ctx||!this.settings.sound)return
+    this.burst(770,2900,.21,.18,1.4)
+    for(const [i,hz] of [784,1175,1568].entries())this.sweep(hz*.96,hz,.13,.34,i*.095)
+  }
   splash(caught=false){
     if(!this.ctx||!this.settings.sound)return
     this.burst(930,4800,.31,.42,.85,0,.052)

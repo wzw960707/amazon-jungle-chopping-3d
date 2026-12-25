@@ -7,7 +7,7 @@ export const fish=[
 ]
 export const tackle=['竹竿','铁叉','黄金鱼竿']
 export const buildings=[
-  ['树桩地基与栈桥','开放垂钓、鱼篓与第一处养殖位'],
+  ['树桩地基与栈桥','开放码头钓位与第一处养殖位'],
   ['原木屋与门廊','每棵树多收 1 原木，开放第二处养殖位'],
   ['棕榈屋顶与篝火','每棵树多收 2 原木，开放第三处养殖位'],
   ['灯笼露台与生态工坊','夜间点灯，每棵树多收 3 原木，开放第四处养殖位']
@@ -67,7 +67,8 @@ export function chooseFish(c:CampData,rain:number,night:boolean){
   const rare=1+c.gear*.75+Math.max(0,c.level-2)*.12
   const weights=[42,26+rain*9,13+(night?18:0),6*rare*(1+rain),2.5*rare*(night?1.85:1)]
   let ticket=Math.random()*weights.reduce((x,y)=>x+y)
-  return weights.findIndex(w=>(ticket-=w)<0)
+  for(let i=0;i<weights.length-1;i++)if((ticket-=weights[i])<0)return i
+  return weights.length-1
 }
 export function yieldFor(c:CampData,r:Resident,t=now()){
   const period=24-2*Math.max(0,c.level-4)

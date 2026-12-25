@@ -16,6 +16,7 @@ import { Effects } from './effects'
 import { ForestCache } from './cache'
 import { Director, Lens } from './cinema'
 import { Chase, Explorer } from './explorer'
+import { approach, reachable, walk } from './navigation'
 import { Input } from './input'
 
 const clamp=T.MathUtils.clamp
@@ -109,6 +110,7 @@ export class Game {
     this.swing=-1
     this.target=this.lock=undefined
     this.struck=false
+    this.wait=this.freeze=0
     this.director.stop()
     this.slow=0
     this.hands.scene.visible=!active
@@ -160,15 +162,18 @@ export class Game {
     this.requested=this.precise=this.auto=undefined
   }
   private focus(){
+    const trees=this.world.trees
+    const center=this.aim.pick(innerWidth/2,innerHeight/2,this.camera,trees)
     let best:Tree|undefined,score=Infinity
-    for(const tree of this.world.trees){
-      if(tree.state!=='alive')continue
+    for(const tree of trees){
+      if(!reachable(this.player,tree,this.tool.range,trees))continue
       const dx=tree.pos.x-this.player.x,dz=tree.pos.z-this.player.z
       const dist=Math.hypot(dx,dz),diff=Math.abs(angle(Math.atan2(dx,-dz)-this.yaw))
-      const pitch=Math.atan2(.4,Math.max(.55,dist-tree.r))
-      const field=Math.atan(Math.tan(this.camera.fov*Math.PI/360)*this.camera.aspect)
-      if(dist-tree.r>this.tool.range||diff>Math.min(field*.67,.50,Math.atan2(tree.r,dist)+.13)
-        ||Math.abs(this.pitch+pitch)>.19)continue
+      // The shoulder camera and the player's facing direction diverge close
+      // to the trunk. Prefer the actual crosshair, then nearby visible bark.
+      if(diff>.85||!this.aim.inView(tree,this.player,this.camera))continue
+      if(tree===center)return tree
+      if(diff>Math.min(.57,Math.atan2(tree.r,dist)+.17))continue
       const weight=dist*.23+diff*5
       if(weight<score){score=weight;best=tree}
     }
@@ -185,78 +190,84 @@ export class Game {
     }
     return best
   }
+  private route:T.Vector3[]=[]
+  private navigate(tree:Tree,walking:T.Vector3,dt:number){
+    const delta=this.delta.subVectors(tree.pos,this.player)
+    const distance=delta.length()-tree.r
+    const turn=angle(Math.atan2(delta.x,-delta.z)-this.yaw)
+    this.yaw+=clamp(turn*10,-4.8,4.8)*dt
+    const tilt=-Math.atan2(.4,Math.max(.65,distance))-this.pitch
+    this.pitch+=tilt*Math.min(1,dt*11)
+    const trees=this.world.trees
+    if(reachable(this.player,tree,this.tool.range,trees)){
+      this.route.length=0
+      return Math.abs(turn)<.16&&Math.abs(tilt)<.19
+    }
+    if(!this.route.length)this.route=approach(this.player,tree,this.tool.range-.25,trees)
+    const next=this.route[0]
+    if(next){
+      walking.subVectors(next,this.player).divideScalar(3.34*dt).clampLength(0,1)
+      if(walking.lengthSq()<1)this.route.shift()
+    }else{
+      // A regrowing trunk may close the last approach. Release the request
+      // and retarget from this position on the next held swing.
+      this.auto=this.requested=this.precise=undefined
+      this.queued=false
+    }
+    return false
+  }
   private move(dt:number){
-    const input=this.input,pressed=(a:string,b:string)=>+(input.keys.has(a)||input.keys.has(b))
+    const input=this.input,trees=this.world.trees
+    const pressed=(a:string,b:string)=>+(input.keys.has(a)||input.keys.has(b))
     this.yaw+=input.dx
     this.pitch=clamp(this.pitch-input.dy,-.83,.88)
     const right=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')+input.stickX
     const forward=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')-input.stickY
-    const manual=right||forward||input.dx||input.dy
+    const turning=input.dx||input.dy
+    const manual=right||forward||turning
     input.dx=input.dy=0
     this.wait=Math.max(0,this.wait-dt)
     const walking=this.velocity.set(right,0,-forward).clampLength(0,1).applyAxisAngle(this.axis,-this.yaw)
-    if(input.press){
-      const press=input.press
-      const onMark=press!=='key'&&Math.hypot(press.x-this.aim.x,press.y-this.aim.y)<31
-      this.requested=press==='key'||onMark?this.target:
-        this.aim.pick(press.x,press.y,this.camera,this.world.trees)
+    const press=input.press
+    if(press){
+      const onMark=press!=='key'&&this.target&&Math.hypot(press.x-this.aim.x,press.y-this.aim.y)<34
+      const pick=(x:number,y:number)=>this.aim.pick(x,y,this.camera,trees)||this.aim.pick(x,y,this.camera,trees,12)
+      this.requested=press==='key'?this.target??pick(innerWidth/2,innerHeight/2):
+        onMark?this.target:pick(press.x,press.y)??this.target
       this.precise=(onMark||this.aim.ready)&&this.target?.spot!==undefined?this.target:undefined
       input.press=undefined
-      this.queued=true
+      this.queued=!!this.requested||press==='key'
     }
-    if(manual)this.requested=undefined
-    if(this.requested?.state!=='alive')this.requested=undefined
+    if(this.requested&&(this.requested.state!=='alive'||turning||manual&&!reachable(this.player,this.requested,this.tool.range,trees))){
+      this.requested=this.precise=undefined
+      this.queued=false
+    }
+    if(manual||press)this.director.stop()
     const attack=this.queued||input.held
+    const winding=this.swing>=0&&!this.struck
+    const previous=this.auto
     if(!attack||manual||this.wait>0)this.auto=undefined
-    else{
-      if(this.requested)this.auto=this.requested
-      if(!this.auto||this.auto.state!=='alive')this.auto=this.focus()||this.nearest()
-      if(this.auto){
-        const delta=this.delta.subVectors(this.auto.pos,this.player)
-        const dir=Math.atan2(delta.x,-delta.z)
-        this.yaw+=clamp(angle(dir-this.yaw)*7,-3.85,3.85)*dt
-        this.pitch+=(-Math.atan2(.4,Math.max(.55,delta.length()-this.auto.r))-this.pitch)*Math.min(1,dt*9)
-        if(delta.length()-this.auto.r>Math.min(innerWidth<innerHeight?3.41:2.96,this.tool.range-.17)){
-          walking.copy(delta).normalize()
-          // Steer around intervening stumps.
-          for(const t of this.world.trees){
-            if(t===this.auto)continue
-            const d=this.delta.subVectors(t.pos,this.player)
-            if(d.lengthSq()<(t.r+1.38)**2 && d.dot(walking)>0){
-              const s=d.x*walking.z-d.z*walking.x
-              walking.applyAxisAngle(this.axis,s>0?-1.16:1.16)
-            }
-          }
-        }
-      }
-    }
-    this.player.addScaledVector(walking,dt*3.34)
-    this.step+=dt*9*walking.length()
-    for(const t of this.world.trees){
-      const d=this.delta.subVectors(this.player,t.pos),limit=t.r+(t.state==='alive'?1.02:.43)
-      if(d.lengthSq()<limit*limit)this.player.copy(t.pos).add(d.setLength(limit))
-    }
-    this.player.z=clamp(this.player.z,-15,11.5)
-    this.player.x=clamp(this.player.x,bank(this.player.z)+.52,12)
-    this.target=this.focus()
-    if(this.auto&&this.auto!==this.target){
-      const v=this.delta.subVectors(this.auto.pos,this.player)
-      if(v.length()-this.auto.r<=this.tool.range&&Math.abs(angle(Math.atan2(v.x,-v.z)-this.yaw))<.09
-        &&Math.abs(this.pitch+Math.atan2(.4,v.length()-this.auto.r))<.19)
-        this.target=this.auto
-    }
-    if(attack&&!this.wait&&this.swing<0&&(!this.auto||this.target===this.auto)){
+    else if(!winding)this.auto=this.requested??(this.auto?.state==='alive'?this.auto:this.focus()??this.nearest())
+    if(this.auto!==previous)this.route.length=0
+    const aligned=this.auto&&!winding&&this.navigate(this.auto,walking,dt)
+    const speed=walk(this.player,walking,3.34*dt,trees)
+    if(this.auto&&speed<walking.length()*.95)this.route.length=0
+    this.step+=dt*9*speed
+    if(winding)this.target=this.lock?.state==='alive'?this.lock:undefined
+    else if(aligned)this.target=this.auto
+    else if(manual&&this.requested)this.target=this.requested
+    else this.target=this.focus()
+    if(attack&&!this.wait&&this.swing<0&&this.target&&(!this.auto||aligned)){
       this.swing=0
       this.struck=false
       this.lock=this.target
-      this.critical=!!this.lock&&this.lock.spot!==undefined&&
-        (this.precise===this.lock||this.lock.pulse>.84)
+      this.critical=this.lock.spot!==undefined&&(this.precise===this.lock||this.lock.pulse>.84)
       this.queued=false
       this.precise=this.requested=undefined
       this.hands.begin()
       this.audio.windup(this.frenzy||this.tool.speed>2.5)
-    }
-    this.stride+=(walking.length()-this.stride)*Math.min(1,dt*12)
+    }else if(!this.target&&!this.auto&&!this.requested&&!this.wait)this.queued=false
+    this.stride+=(speed-this.stride)*Math.min(1,dt*12)
     return this.stride
   }
   private impact(tree:Tree){
@@ -290,9 +301,8 @@ export class Game {
     if(this.critical||!tree.hp||this.tool.splash)save(this.data)
   }
   private chop(t:Tree,power:number,crit=false,main=false){
-    const spot=t.spot
     t.damage(power,this.player,crit)
-    this.effects.hit(t,this.frenzy,crit,spot)
+    this.effects.hit(t,this.frenzy,crit,main?this.aim.point:undefined)
     if(t.hp===0){
       this.audio.crack()
       record(this.data.voyage,'tree',t.kind,t.gold)
@@ -392,14 +402,14 @@ export class Game {
       const cycle=1/(this.tool.speed*(this.frenzy?2:1))+(this.frenzy?.022:.046)
       this.target.pulse=(this.target.pulse+dt/(cycle*2))%1
     }
-    if(this.camp.view)this.input.clear()
     const speed=this.camp.view?0:this.move(dt)
     if(this.swing>=0){
       this.swing+=dt*this.tool.speed*(this.frenzy?2:1)
       if(!this.struck&&this.swing>=.49){
         this.swing=.49
         this.struck=true
-        if(this.target&&this.target===this.lock)this.impact(this.target)
+        // Commit to the tree chosen at wind-up. Allow one step of lateral drift.
+        if(this.lock&&reachable(this.player,this.lock,this.tool.range+.5,this.world.trees))this.impact(this.lock)
       }
       if(this.swing>=1)this.swing=-1
     }
@@ -407,7 +417,8 @@ export class Game {
     for(const tree of this.world.trees){
       const epic=tree.gold||tree.kind===4
       const before=tree.timer
-      if(tree.tick(dt)){
+      const wasStump=tree.state==='stump'
+      if(tree.tick(dt,this.player)){
         this.animals.disturb(tree,this.time,true)
         this.effects.land(tree)
         if(this.horn>0){
@@ -417,6 +428,7 @@ export class Game {
         this.audio.crash()
         this.shake=.093
       }
+      if(wasStump&&tree.state==='growing')this.route.length=0
       const beat=(.69+tree.h*.043)*.83
       if(tree.gold&&tree.state==='falling'&&before<.46&&tree.timer>=.46&&this.data.shake&&!this.camp.view){
         this.director.start('gold',tree)
@@ -448,7 +460,7 @@ export class Game {
     }else{
       this.baseFov+=(fov-this.baseFov)*Math.min(1,dt*9)
       this.camera.fov=this.baseFov
-      actor.root.visible=this.data.third&&this.chase.follow(this.camera,this.player,this.yaw,this.world.trees,dt)
+      actor.root.visible=this.data.third&&this.chase.follow(this.camera,this.player,this.yaw,this.world.trees,dt,this.target)
       if(actor.root.visible){
         actor.root.position.copy(this.player)
         actor.root.rotation.y=-this.yaw

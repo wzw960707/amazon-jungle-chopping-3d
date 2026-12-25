@@ -45,23 +45,36 @@ export class Aim{
   pulse=0
   ready=false
   constructor(scene:T.Scene){scene.add(this.ring)}
-  pick(x:number,y:number,camera:T.PerspectiveCamera,trees:Tree[]){
-    this.ray.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),camera)
+  private pointer=new T.Vector2()
+  private anchor=new V()
+  pick(x:number,y:number,camera:T.PerspectiveCamera,trees:Tree[],padding=0){
+    this.ray.setFromCamera(this.pointer.set(x/innerWidth*2-1,1-y/innerHeight*2),camera)
     const {origin:o,direction:d}=this.ray.ray
-    let best:Tree|undefined,closest=13
+    let best:Tree|undefined,closest=Infinity
+    // Follow the same lean as Tree.section, in camera space for either POV.
+    // A second pass may forgive a near miss, never stealing a direct hit.
     for(const tree of trees){
       if(tree.state!=='alive')continue
-      // Intersect the trunk cylinder directly, ignoring canopy and decorative foliage.
       const u=tree.pos.x-o.x,v=tree.pos.z-o.z
-      const a=d.x*d.x+d.z*d.z,b=d.x*u+d.z*v
-      const delta=b*b-a*(u*u+v*v-(tree.r*1.06)**2)
-      if(delta<0||b<=0)continue
-      const t=(b-Math.sqrt(delta))/a,h=o.y+d.y*t
-      if(t>closest||h<0||h>tree.h*.62)continue
-      best=tree
-      closest=t
+      const extra=Math.min(.28,padding*Math.hypot(u,v)*2*Math.tan(camera.fov*PI/360)/innerHeight)
+      const segment=(low:number,high:number,start:number,end:number,r:number)=>{
+        const slope=(end-start)/(high-low),dx=d.x-slope*d.y
+        const x=u+start+slope*(o.y-low),a=dx*dx+d.z*d.z,b=dx*x+d.z*v
+        const delta=b*b-a*(x*x+v*v-(tree.r*r+extra)**2)
+        if(delta<0||b<=0||a<1e-8)return
+        const t=(b-Math.sqrt(delta))/a,h=o.y+d.y*t
+        if(t<0||t>=closest||h<low-.06||h>high+.06)return
+        best=tree;closest=t
+      }
+      segment(0,CUT+.42,0,0,1.11)
+      segment(CUT+.42,tree.h*.52,0,tree.lean*.18,1.04)
+      segment(tree.h*.52,tree.h*.96,tree.lean*.18,tree.lean,.9)
     }
     return best
+  }
+  inView(tree:Tree,player:Vec,camera:T.PerspectiveCamera){
+    const p=this.anchor.subVectors(player,tree.pos).setLength(tree.r).add(tree.pos).setY(CUT).project(camera)
+    return p.z>0&&p.z<1&&Math.abs(p.x)<.74&&p.y<.45&&p.y>-.51
   }
   update(tree:Tree|undefined,player:Vec,camera:T.PerspectiveCamera,time:number){
     this.ring.visible=!!tree
@@ -71,9 +84,15 @@ export class Aim{
       const front=Math.atan2(player.x-tree.pos.x,player.z-tree.pos.z)
       this.point.copy(tree.pos).add(polar(front,tree.r,CUT)).project(camera)
       this.center=(1+this.point.x)*innerWidth*.5
-      const angle=front+(tree.spot??0)
-      this.point.copy(tree.pos).add(polar(angle,tree.r,CUT))
-      this.screen.copy(this.point).project(camera)
+      // A close trunk can fill a narrow phone screen. Pull the knot inward
+      // along the bark so it stays tappable clear of the side controls.
+      let offset=tree.spot??0
+      for(let i=0;i<5;i++){
+        this.point.copy(tree.pos).add(polar(front+offset,tree.r,CUT))
+        this.screen.copy(this.point).project(camera)
+        if(Math.abs(this.screen.x)<.68)break
+        offset*=.5
+      }
       this.ring.position.copy(tree.pos).y=.047
       this.ring.rotation.y=(time*.28)%TAU
       this.ring.scale.setScalar(2.72*(tree.r+.48))

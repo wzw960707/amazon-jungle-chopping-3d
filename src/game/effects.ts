@@ -66,8 +66,8 @@ export class Effects{
     }
     if(this.flecks.length>240)this.flecks.splice(0,this.flecks.length-240)
   }
-  hit(tree:Tree,fever:boolean,critical:boolean,spot=0){
-    const p=tree.pos.clone().add(polar(tree.face+spot,tree.r,CUT))
+  hit(tree:Tree,fever:boolean,critical:boolean,point?:Vec){
+    const p=point??tree.pos.clone().add(polar(tree.face,tree.r,CUT))
     this.scatter(p,(fever?44:28)*(critical?2:1),critical?1.28:1)
     if(critical||tree.gold)this.glitter(p,critical?36:14)
     if(!tree.hp){
@@ -78,6 +78,7 @@ export class Effects{
   magnet(){
     let total=0
     for(const log of this.logs){
+      if(!log.value)continue
       total+=log.value
       log.value=0
       log.from.copy(log.obj.position)
@@ -104,7 +105,9 @@ export class Effects{
       this.scene.add(obj)
     }
     const n=tree.gold?14:Math.min(8,Math.floor(tree.h*.76),tree.info.wood)
+    // Transfer ownership once. After this point only the pickups can pay out.
     const reward=tree.reward
+    tree.reward=0
     for(let i=0;i<n;i++){
       const obj=(tree.gold?this.goldLog:this.log).clone()
       const from=at(.12+.78*i/n),sign=i%2?1:-1

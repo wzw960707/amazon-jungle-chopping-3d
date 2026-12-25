@@ -205,7 +205,8 @@ export class Chase{
   private boom=new V()
   private aim=new V()
   private reach=1
-  follow(camera:T.PerspectiveCamera,p:Vec,yaw:number,trees:Tree[],dt:number){
+  private distance=3.12
+  follow(camera:T.PerspectiveCamera,p:Vec,yaw:number,trees:Tree[],dt:number,focus?:Tree){
     const forward=sin(yaw),right=cos(yaw),portrait=camera.aspect<.8
     const shoulder=portrait?.83:1.26,distance=portrait?3.61:3.18
     const d=this.boom.set(shoulder*right-distance*forward,0,shoulder*forward+distance*right)
@@ -219,9 +220,13 @@ export class Chase{
       const cross=x*d.z-z*d.x,r=tree.r+.32
       if(along>0&&Math.abs(cross)<r)limit=Math.min(limit,along-Math.sqrt(r*r-cross*cross))
     }
-    this.reach=Math.min(limit/length,this.reach+dt*1.65)
+    this.reach=Math.max(0,Math.min(limit/length,this.reach+dt*1.65))
     if(this.reach*length<1.02)return false
-    camera.getWorldDirection(this.aim).multiplyScalar(3.12).add(camera.position)
+    // Aim the shoulder camera at the near face even when standing right
+    // against the trunk. A fixed pivot overshoots the cut at close range.
+    const pivot=focus?Math.min(3.12,p.distanceTo(focus.pos)-focus.r):3.12
+    this.distance+=(pivot-this.distance)*Math.min(1,dt*9)
+    camera.getWorldDirection(this.aim).multiplyScalar(this.distance).add(camera.position)
     this.aim.x+=right*.26;this.aim.z+=forward*.26
     camera.position.addScaledVector(d,this.reach*length)
     camera.position.y+=1.11+.58*(1-this.reach)

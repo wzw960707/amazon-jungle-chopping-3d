@@ -29,6 +29,8 @@ export class Tree {
   private radii:number[]=[]
   private colors:T.Color[]=[]
   private rnd:()=>number
+  lean:number
+  get collisionRadius(){return this.r+(this.state==='alive'||this.state==='growing'?.76:.38)}
   get pos(){return this.root.position}
   constructor(public kind:number,x:number,z:number,size:number,id:number,rare=false){
     this.rnd=seed(48945+id*925)
@@ -48,7 +50,7 @@ export class Tree {
     }
     const h=this.h,r=this.r
     this.section(base,-.1,joint,1.27,1,0,0,true)
-    const lean=(rnd()-.5)*r*2.3
+    const lean=this.lean=(rnd()-.5)*r*2.3
     this.section(top,CUT+.42,h*.52,1,.91,0,lean*.18)
     this.section(top,h*.52,h*.99,.91,.6,lean*.18,lean)
     base.rod(new V(0,joint-.05,0),new V(0,joint,0),r*.94,r*.94,0xce7b3a,14)
@@ -279,7 +281,7 @@ export class Tree {
     this.band.geometry.dispose()
     this.band.geometry=this.notch()
   }
-  tick(dt:number){
+  tick(dt:number,player:Vec){
     this.timer+=dt
     if(this.state==='alive'){
       this.hit=Math.max(this.hit-dt,0)
@@ -299,10 +301,12 @@ export class Tree {
         this.body.scale.setScalar(1-T.MathUtils.smoothstep(this.timer,.19,.47))
         this.body.visible=this.timer<.47
       }
-      if(this.timer>10){
+      // Reserve full clearance before sprouting, even while the player is in camp.
+      if(this.timer>10&&player.distanceToSquared(this.pos)>(this.r+.94)**2){
         this.state='growing';this.timer=0
         const rare=this.original.length>0&&Math.random()<.19
         if(this.gold!==rare){this.gold=rare;this.gild()}
+        this.pulse=0
         this.spot=undefined
         this.hit=0
         this.hp=this.info.hp

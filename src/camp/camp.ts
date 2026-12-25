@@ -24,7 +24,7 @@ const icons={
   fish:glyph('M3 12q8-10 15 0-7 10-15 0m15 0 4-5v10zm-10-1h.2M9 6l4-2 2 4'),
   farm:glyph('M11 21v-7Q2 14 2 6q9 0 9 8m0 2Q11 3 22 3q0 11-11 13M5 21h13')
 }
-const panelTitle={fire:'围炉休憩',captain:'老船长 · 丛林悬赏',house:'高脚木屋',fish:'河畔抓鱼',farm:'生态养殖'}
+const panelTitle={fire:'围炉休憩',captain:'老船长 · 丛林悬赏',house:'高脚木屋',fish:'河畔钓鱼',farm:'生态养殖'}
 export class Camp{
   view:View|null=null
   private drawer=false
@@ -44,6 +44,7 @@ export class Camp{
   private lastBuild=-10
   private clock=0
   private destination=new V()
+  private cue=new V()
   constructor(private game:Game){
     this.data=game.data
     const scene=game.world.scene
@@ -58,14 +59,18 @@ export class Camp{
     }
     this.ui.id='haven'
     this.ui.innerHTML=`
-      <button id="visit" class="glass" data-do="visit"></button>
+      <div id="entry">
+        <button id="visit" class="glass" data-do="visit"></button>
+        <button id="angling" class="glass" data-do="angling">${icons.fish}钓鱼<kbd>F</kbd></button>
+      </div>
       <div id="retreat" hidden>
         <div class="campbar">
-          ${button('leave','‹ 雨林','exit')}
-          <div class="places glass">${button('house',icons.house+'木屋')}${button('fish',icons.fish+'抓鱼')}${button('farm',icons.farm+'养殖')}${button('captain',icons.captain+'船长')}${button('fire',icons.fire+'篝火')}</div>
+          ${button('leave','‹ 返回雨林','exit')}
+          <div class="places glass">${button('house',icons.house+'木屋')}${button('fish',icons.fish+'钓鱼')}${button('farm',icons.farm+'养殖')}${button('captain',icons.captain+'船长')}${button('fire',icons.fire+'篝火')}</div>
           <div id="resources" class="glass"></div>
         </div>
         <div id="campTip" role="status"></div>
+        <div id="biteCue" hidden>咬钩了！</div>
         <div id="tension" hidden><span></span></div>
         <div id="quick"></div>
         <section id="ledger" hidden></section>
@@ -79,14 +84,13 @@ export class Camp{
       game.audio.unlock()
       this.action(target.dataset.do!)
     }
-    this.game.renderer.domElement.addEventListener('pointerup',e=>{
-      if(!this.view||e.button!==0)return
-      if(this.drawer){this.panel(false);return}
-      if(this.view==='fire')this.action('angle')
-      else if(this.view==='fish')this.fishing.action()
-      else if(this.view==='farm'&&this.c.residents.length)this.action('pet:0')
-      else this.panel(true)
-    })
+  }
+  private tap=()=>{
+    if(this.drawer){this.panel(false);return}
+    if(this.view==='fire')this.action('angle')
+    else if(this.view==='fish')this.action('cast')
+    else if(this.view==='farm'&&this.c.residents.length)this.action('pet:0')
+    else this.panel(true)
   }
   private get c(){return this.data.camp}
   private context(){
@@ -95,11 +99,21 @@ export class Camp{
     if(x<this.game.bankAtPlayer+1.65&&Math.abs(z-1.23)<1.12)return 'captain'
     if(Math.hypot(x+.62,z-8.85)<2.09&&this.c.level)return 'farm'
     if(this.c.level&&x<.62&&z<5.8&&z>1.9)return 'fish'
-    if(this.c.level&&x<this.game.bankAtPlayer+1.88)return 'fish'
+    if(x<this.game.bankAtPlayer+1.98)return 'fish'
     return 'house'
   }
   key(key:string){
     if(this.game.paused)return false
+    if(this.view==='fish'){
+      if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Backspace'].includes(key)){
+        this.leave();return true
+      }
+      if(key==='Space'||key==='KeyF'||key==='KeyE'){
+        if(this.drawer)this.panel(false)
+        else this.action('cast')
+        return true
+      }
+    }
     if(key==='KeyC'||key==='KeyF'||key==='KeyE'){
       this.action(key==='KeyC'?'house':key==='KeyF'?'fish':'visit')
       return true
@@ -109,7 +123,6 @@ export class Camp{
     if(!this.view)return false
     if(key==='Escape')this.drawer?this.panel(false):this.leave()
     if(key==='Space'&&this.view==='fire')this.action('angle')
-    if(key==='Space'&&!this.drawer&&this.view==='fish')this.fishing.action()
     return true
   }
   note(s:string){
@@ -121,6 +134,7 @@ export class Camp{
   private leave(){
     const night=this.view==='fire'
     this.view=null
+    this.game.input.sceneTap=undefined
     if(night)this.game.configure()
     this.fishing.toggle(false)
     this.panel(false)
@@ -133,13 +147,15 @@ export class Camp{
       this.open('house');this.note('木屋升到三级后，可围炉休憩')
       return
     }
-    if(!this.c.level&&v!=='house'&&v!=='captain'){
+    if(v==='fish'&&this.view===v){this.panel(false);return}
+    if(!this.c.level&&v==='farm'){
       this.open('house');this.note('先用 8 原木搭起栈桥')
       return
     }
     this.game.switchView(true)
     const night=this.view==='fire'
     this.view=v
+    this.game.input.sceneTap=this.tap
     if(night||v==='fire'){
       this.game.configure()
       this.angle=0
@@ -191,6 +207,7 @@ export class Camp{
     const c=this.c,g=this.game,a=g.audio,v=this.data.voyage
     switch(verb){
       case 'leave':this.leave();return
+      case 'angling':this.open('fish');return
       case 'visit':this.open(this.context());return
       case 'accept':
         if(v.order>=0||!offers(v).includes(i))return
@@ -214,7 +231,7 @@ export class Camp{
       case 'bait':this.note(g.use(1));this.lastPhase='';return
       case 'cook':
         if(this.view!=='fire')return
-        if(!basketSize(c)){this.note('先到码头抓一条鱼');return}
+        if(!basketSize(c)){this.note('先去钓一条鱼');return}
         if(c.meals>25){this.note('烤鱼已备足，先去砍树吧');return}
         consume(c,1);c.meals+=5;this.evening.cook();this.angle=0
         a.sizzle();this.note('烤鱼就绪 · 接下来 '+c.meals+' 棵树每棵 +4 原木')
@@ -229,12 +246,16 @@ export class Camp{
       case 'fire':case 'captain':case 'house':case 'fish':case 'farm':this.open(verb);return
       case 'manage':this.panel(true);return
       case 'hide':this.panel(false);return
-      case 'cast':this.fishing.action();return
+      case 'cast':
+        if(this.drawer||!this.fishing.active)return
+        if(this.fishing.canCast)this.game.director.stop()
+        this.fishing.action()
+        return
       case 'build':{
         const recipe=nextBuild(c.level)
         if(c.level>=8)return
         if(this.clock-this.lastBuild<1.3){this.note('木料正在就位');return}
-        if(basketSize(c)<recipe.food||c.feathers<recipe.plume){this.note('去抓鱼或收取养殖彩羽');return}
+        if(basketSize(c)<recipe.food||c.feathers<recipe.plume){this.note('去钓鱼或收取养殖彩羽');return}
         if(!this.pay(recipe.wood))return
         consume(c,recipe.food);c.feathers-=recipe.plume;c.level++
         this.lastBuild=this.clock
@@ -284,7 +305,7 @@ export class Camp{
         if(!r)return
         if(verb==='feed'){
           if(r.fed>t+120){this.note('已经吃饱了');return}
-          if(!basketSize(c)&&!c.fruit){this.note('抓一条鱼或砍树收集果实');return}
+          if(!basketSize(c)&&!c.fruit){this.note('钓一条鱼或砍树收集果实');return}
           this.collect()
           const useFish=basketSize(c)>0
           if(useFish)consume(c,1)
@@ -315,7 +336,7 @@ export class Camp{
     this.data.fever=false
     this.game.configure()
     this.game.audio.confirm()
-    if(v.order>=3&&this.c.level)this.open('fish')
+    if(v.order>=3)this.open('fish')
     else this.leave()
   }
   private board(){
@@ -324,7 +345,7 @@ export class Camp{
       const o=orderInfo(id)
       const goal=o.label+'　'+(v.order===id?v.progress+' / ':'')+o.goal
       const reward=o.wood+' 原木 · '+supplies[o.item].name+' × 1'
-      const hint=id>=3&&!this.c.level?'<small>先搭栈桥再去垂钓</small>':''
+      const hint=id>=3&&!this.c.level?'<small>可直接在河岸钓鱼</small>':''
       return '<article><h3>'+goal+'</h3><p>“'+o.line+'”</p>'+hint+'<small>报酬　'+reward+'</small></article>'
     }
     if(v.order<0)return '<small>第 '+(v.round+1)+' 轮 · 任选一份委托，完成后回来领奖</small>'+
@@ -347,7 +368,7 @@ export class Camp{
         content+='<h3>'+next.name+'</h3><p>'+next.benefit+'。'+(next.food?'按低价优先使用鱼篓里的鱼。':'')+'</p>'+
           button('build','建造　'+cost,'primary')
       }else content+='<h3>生态工坊已满级</h3><p>在露台看日落，或去鱼塘看看伙伴。</p>'
-      content+='<p>伐木获得果实。搭好栈桥后抓鱼，放养伙伴，喂食后收取彩羽。</p>'
+      content+='<p>伐木获得果实。先在岸边钓鱼，搭好栈桥后可放养伙伴，喂食后收取彩羽。</p>'
     }else if(v==='fish'){
       content='<small>鱼篓 '+basketSize(c)+' 条　图鉴 '+c.caught.filter(Boolean).length+' / 5</small>'+
         '<h3>'+tackle[c.gear]+' · 咬钩窗口 '+this.fishing.window+' 秒</h3>'+
@@ -391,35 +412,72 @@ export class Camp{
     const harvest=this.ui.querySelector('[data-do="harvest"]')
     if(harvest)harvest.textContent=ready?'收取 '+ready+' 原木及彩羽':'等待产出'
   }
+  private fishControls(){
+    const f=this.fishing,quick=$('quick')
+    // Keep the same button under the finger when wait turns into bite.
+    if(!quick.querySelector('[data-do=cast]')){
+      quick.innerHTML=button('camera','')+button('bait','')+
+        '<small role="status"></small><div>'+button('cast','')+button('manage','鱼篓 · 渔具')+'</div>'
+    }
+    const set=(key:string,text:string)=>{
+      const el=quick.querySelector<HTMLButtonElement>('[data-do='+key+']')!
+      el.textContent=text
+      return el
+    }
+    const v=this.data.voyage
+    set('camera',this.data.third?'第一人称':'第三人称')
+    set('bait',v.bait?'黄金鱼饵已挂好':'黄金鱼饵 × '+v.stock[1])
+    const label={
+      ready:'抛竿',casting:'抛竿中…',wait:'等待咬钩…',bite:'咬钩了！收竿',miss:'再抛一竿',
+      caught:f.canCast?'再抛一竿':'收竿中…'
+    }
+    const hint={
+      ready:(this.c.level?'码头':'河岸')+' · 点水面或按空格抛竿',
+      casting:'看浮漂，等金圈亮起',
+      wait:'浮漂下沉时，点水面或按空格收竿',
+      bite:'现在收竿！点水面或按空格',
+      miss:'鱼儿游走了，再试一次吧',
+      caught:fish[f.index].name+' 已入篓 · 共 '+basketSize(this.c)+' 条鱼'
+    }
+    const cast=set('cast',label[f.phase])
+    cast.className='primary '+f.phase
+    cast.setAttribute('aria-disabled',String(!f.canCast&&f.phase!=='bite'))
+    quick.querySelector('small')!.textContent=hint[f.phase]
+  }
   frame(){
     const c=this.c,f=this.fishing
     if(!this.view){
-      const v=this.context(),near=Math.hypot(this.game.player.x+1,this.game.player.z-4.3)<3.22
-      const text=v==='fire'?'围炉休憩':v==='captain'?'拜访船长':v==='farm'?'照料养殖':v==='fish'?'开始抓鱼':near?(c.level?'河畔木屋':'建造木屋'):'返回营地'
+      const v=this.context(),zNearDock=Math.abs(this.game.player.z-4)<2.1,near=Math.hypot(this.game.player.x+1,this.game.player.z-4.3)<3.22
+      const text=v==='fire'?'围炉休憩':v==='captain'?'拜访船长':v==='farm'?'照料养殖':v==='fish'?(c.level&&zNearDock?'码头钓鱼':'河岸钓鱼'):near?(c.level?'河畔木屋':'建造木屋'):'返回营地'
       if(this.lastEntry!==text){
         this.lastEntry=text
         $('visit').innerHTML=icons[v]+text+'<kbd>E</kbd>'
+        $('angling').hidden=v==='fish'
       }
-      $('visit').hidden=this.game.paused
+      $('entry').hidden=this.game.paused
       return
     }
     const info=this.data.wood+' 原木　'+basketSize(c)+' 条鱼　'+c.feathers+' 彩羽'
     if($('resources').textContent!==info)$('resources').textContent=info
     if(this.drawer)this.status()
-    const phase=[this.view,f.phase,this.data.voyage.bait,this.data.voyage.stock[1],this.data.voyage.stock[3],this.data.third].join()
+    const phase=[this.view,f.phase,f.canCast,this.data.voyage.bait,this.data.voyage.stock[1],this.data.voyage.stock[3],this.data.third].join()
     if(this.lastPhase!==phase){
       this.lastPhase=phase
       if(this.view==='fire'){
         $('quick').innerHTML='<small>围炉休憩 · 烤鱼优先使用低价鱼</small><div>'+
           button('cook','烤鱼 × 1','primary')+button('angle','切换机位')+button('fireworks','烟花 × '+this.data.voyage.stock[3])+'</div>'
-      }else if(f.active){
-        const label={ready:'抛竿',casting:'抛竿中',wait:'等待咬钩…',bite:'咬钩了！收竿',miss:'再抛一竿',caught:'继续抓鱼'}[f.phase]
-        const hint=f.phase==='caught'?'捕获 '+fish[f.index].name+'　+'+fish[f.index].price+' 原木可售':f.phase==='miss'?'鱼儿游走了，等金圈亮起再收竿':'点击水面或按空格，金圈亮起时收竿'
-        const bait=this.data.voyage.bait?'黄金鱼饵已挂好':'黄金鱼饵 × '+this.data.voyage.stock[1]
-        $('quick').innerHTML=button('camera',this.data.third?'第一人称':'第三人称')+button('bait',bait)+'<small>'+hint+'</small><div>'+button('cast',label,'primary '+f.phase)+button('manage','鱼篓 · 渔具')+'</div>'
-      }else $('quick').innerHTML=button('manage',this.view==='captain'?'查看悬赏':this.view==='farm'?'照料伙伴':'建造与升级','primary')
+      }else if(f.active)this.fishControls()
+      else $('quick').innerHTML=button('manage',this.view==='captain'?'查看悬赏':this.view==='farm'?'照料伙伴':'建造与升级','primary')
     }
-    $('tension').hidden=f.phase!=='bite'||this.drawer
+    const bite=f.phase==='bite'&&!this.drawer
+    $('tension').hidden=$('biteCue').hidden=!bite
+    if(bite){
+      const p=this.cue.copy(f.target)
+      p.y+=.55
+      p.project(this.game.camera)
+      $('biteCue').style.left=(p.x+1)*50+'%'
+      $('biteCue').style.top=(1-p.y)*50+'%'
+    }
     if(f.phase==='bite')$('tension').firstElementChild!.setAttribute('style','width:'+100*Math.max(0,1-f.elapsed/f.window)+'%')
   }
   tick(dt:number,t:number){
@@ -428,7 +486,7 @@ export class Camp{
     this.evening.tick(dt,t,this.c.level,world.night,world.weather.cover,this.game.camera,!this.data.quality||navigator.hardwareConcurrency<=2)
     this.captain.tick(t,this.view==='captain',this.game.world.night)
     this.lodge.tick(dt,t,this.game.world.night)
-    this.fishing.tick(dt,t)
+    this.fishing.tick(dt,t,this.drawer)
     this.garden.tick(dt,t)
   }
   pose(actor:Explorer,t:number){
@@ -442,8 +500,8 @@ export class Camp{
     }else if(this.view==='fish'){
       o.visible=this.data.third
       if(!o.visible)return
-      o.position.set(-3.86,.62,2.98)
-      o.rotation.y=.59
+      o.position.copy(f.stance)
+      o.rotation.y=f.yaw
       actor.pose(t,'cast',f.raise)
       actor.handPosition(f.hand)
     }else if(this.view==='farm'){
@@ -480,6 +538,14 @@ export class Camp{
     }else if(this.view==='captain'){
       cam.position.set(portrait?-4.12:-4.64,1.52,2.39)
       p.set(-6.71,portrait?.72:1.02,portrait?1.46:1.04)
+    }else if(this.view==='fish'&&!this.c.level){
+      if(this.data.third){
+        cam.position.set(-1.54,2.63,3.72)
+        p.set(-4.38,.64,-.18)
+      }else{
+        cam.position.set(-2.83,1.57,1.18)
+        p.set(-5.6,.14,-1)
+      }
     }else if(this.view==='fish'&&this.data.third){
       cam.position.set(portrait?-.17:-1.35,3.26,3.12)
       p.set(-4.84,1.04,1.89)
