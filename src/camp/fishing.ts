@@ -5,6 +5,7 @@ import type {ForestAudio} from '../audio/forest'
 import {record} from '../game/voyage'
 import {save,type Save} from '../game/data'
 import {chooseFish,fish} from './state'
+import {surfaceMaterial} from '../world/materials'
 import {dynamic} from './lodge'
 
 const smooth=T.MathUtils.smoothstep
@@ -89,18 +90,37 @@ export class Fishing{
       this.fishers.push(swimmer);dynamic(scene,swimmer)
     }
     for(let i=0;i<3;i++){
-      const rod=new Batch(),c=[0xdda253,0x7c9dab,0xffc024][i]
-      rod.rod(new V(),new V(0,1.93,0),.043,.018,c,8)
-      for(let k=1;k<=5;k++)rod.rod(new V(0,.34*k,0),new V(0,.34*k+.043,0),.048-k*.004,.048-k*.004,0x482526)
-      if(i===1)for(const k of [-1,0,1])rod.rod(new V(0,1.53,0),new V(.114*k,1.99,0),.038,.004,0xcefafd)
-      const m=rod.mesh(undefined,false)
+      const rod=new Batch(true),metal=new Batch(),c=[0xd7a461,0xa8bbc1,0xe9b946][i]
+      // Short tapered sections share their rest profile with the tension curve.
+      for(let j=0;j<16;j++){
+        const t=j/16,u=(j+1)/16
+        rod.rod(new V(0,1.93*t,0),new V(0,1.93*u,0),.043-.031*t,.043-.031*u,c,12,c,false)
+      }
+      for(let k=0;k<18;k++){
+        const y=k*.016-.052
+        rod.rod(new V(0,y,0),new V(0,y+.016,0),.055,.057,k%3?0x5a3524:0x71432b,14)
+      }
+      for(let k=1;k<=5;k++){
+        const y=.34*k,r=.045-k*.005
+        rod.rod(new V(0,y,0),new V(0,y+.046,0),r,r,0x482526,12)
+        metal.rod(new V(0,y+.036,0),new V(0,y+.044,0),r+.002,r+.002,0xe5c68c,12)
+        for(let j=0;j<12;j++){
+          const q=(n:number)=>polar(n*TAU/12,r*.71,y+.015).add(new V(0,0,r*1.51))
+          metal.rod(q(j),q(j+1),.004,.004,0xd4cebc,5,0xd4cebc,false)
+        }
+      }
+      if(i===1)for(const k of [-1,0,1])metal.rod(new V(0,1.53,0),new V(.114*k,1.99,0),.038,.004,0xcefafd,12)
+      const m=rod.mesh(surfaceMaterial(i?'metal':'wood'),false)
+      const fittings=metal.mesh(surfaceMaterial('metal'),false)
+      m.add(fittings)
+      this.rest.push((fittings.geometry.getAttribute('position') as T.BufferAttribute).clone())
       m.visible=false
       const pos=m.geometry.getAttribute('position') as T.BufferAttribute
       this.rest.push(pos.clone())
       pos.setUsage(T.DynamicDrawUsage)
       this.rods.push(m);dynamic(scene,m)
     }
-    const creel=new Batch()
+    const creel=new Batch(true)
     for(let i=0;i<18;i++){
       const a=i*TAU/18
       creel.rod(polar(a,.19),polar(a,.25,.39),.018,.014,0x9e5726,4)
@@ -109,7 +129,7 @@ export class Fishing{
         creel.rod(polar(a,r,h),polar(a+TAU/18,r,h),.026,.026,j%2?0xefbd63:0xbc7f3a,5)
       }
     }
-    this.basket=creel.mesh(undefined,false)
+    this.basket=creel.mesh(surfaceMaterial('wood'),false)
     this.basket.visible=false
     dynamic(scene,this.basket)
     const b=new Batch()
@@ -253,10 +273,13 @@ export class Fishing{
     const pitch=.16+1.06*this.raise+(this.pulling?.049*sin(t*22):0)
     rod.position.copy(this.data.third?this.grip:this.origin)
     rod.rotation.set(-Math.atan2(1,pitch),this.yaw+.038*this.tension*sin(t*6),0,'YXZ')
-    const pos=rod.geometry.getAttribute('position'),rest=this.rest[gear]
     const bend=.29*this.tension
-    for(let i=0;i<pos.count;i++)pos.setZ(i,rest.getZ(i)-bend*(rest.getY(i)/1.93)**2)
-    pos.needsUpdate=true
+    for(let j=0;j<2;j++){
+      const part=j?rod:rod.children[0] as T.Mesh
+      const pos=part.geometry.getAttribute('position'),rest=this.rest[gear*2+j]
+      for(let i=0;i<pos.count;i++)pos.setZ(i,rest.getZ(i)-bend*(rest.getY(i)/1.93)**2)
+      pos.needsUpdate=true
+    }
     rod.localToWorld(this.tip.set(0,1.93,-bend))
   }
   private drawLine(){

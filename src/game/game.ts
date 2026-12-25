@@ -151,7 +151,7 @@ export class Game {
       this.resize()
     }
     if(!this.data.shake)this.director.stop()
-    if((!this.movie||!this.quality)&&this.lens){
+    if(!this.quality&&this.lens){
       this.lens.release()
       this.lens=undefined
     }
@@ -512,15 +512,23 @@ export class Game {
       if(gl.clientWaitSync(this.fence,0,0)===gl.TIMEOUT_EXPIRED)return
       gl.deleteSync(this.fence)
     }
-    this.renderer.clear()
-    if(this.cache)this.cache.weather(this.world.weather.cover,this.world.weather.clear,this.world.weather.flash)
-    if(this.cache)this.cache.draw(this.renderer,this.world.scene,this.camera,this.target,
-      this.dirty,this.world.trees)
-    else if(this.movie&&this.quality){
-      this.lens??=new Lens()
-      this.lens.draw(this.renderer,this.world.scene,this.camera,this.director.focus)
-    }else this.renderer.render(this.world.scene,this.camera)
+    const r=this.renderer,w=this.world
+    if(w.sky.reflect(r,w.scene,this.quality,w.time)||w.surfacesChanged)this.dirty=true
+    w.surfacesChanged=false
+    this.hands.scene.environment=w.scene.environment
+    this.hands.scene.environmentIntensity=w.scene.environmentIntensity
+    r.clear()
+    if(this.quality){
+      this.lens??=new Lens(r)
+      this.lens.begin(r)
+    }
+    if(this.cache){
+      this.cache.weather(w.weather.cover,w.weather.clear,w.weather.flash)
+      this.cache.draw(r,w.scene,this.camera,this.target,this.dirty,w.trees)
+    }else r.render(w.scene,this.camera)
+    this.lens?.finish(r,this.camera,this.movie?this.director.focus:0,this.camp.view==='fire'?this.time:0)
     if(this.hands.scene.visible){
+      this.hands.illuminate(w.sun,this.camera)
       this.renderer.clearDepth()
       this.renderer.render(this.hands.scene,this.hands.camera)
     }
@@ -543,7 +551,7 @@ export class Game {
         dt-=step
       }
     }
-    if(!this.paused||this.dirty)this.draw()
+    if(!this.paused||this.dirty||this.world.surfacesChanged)this.draw()
     this.onFrame()
     this.camp.frame()
   }

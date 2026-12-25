@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { V, sin, cos, PI, type Vec } from '../world/geo'
+import { hearth } from '../camp/hearth'
 import type { Tree } from '../world/tree'
 
 type Shot='build'|'fish'|'gold'|'sky'
@@ -73,63 +74,111 @@ export class Director{
   }
 }
 
-// A single full-screen pass samples scene depth; the HUD and first-person
-// weapon are drawn afterwards. No render target is created on the lite path.
+// Keep HDR energy through the cache and tone map only on the final composite.
+// Extract highlights at quarter resolution. Two mip levels give a narrow halo
+// and a much softer outer glow without blurring dark leaves or the HUD.
 export class Lens{
-  private image=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1)})
-  private scene=new T.Scene()
+  private image:T.WebGLRenderTarget
+  private glow:T.WebGLRenderTarget
+  private screen=new T.Scene()
   private camera=new T.OrthographicCamera(-1,1,1,-1,0,2)
+  private quad:T.Mesh<T.PlaneGeometry,T.ShaderMaterial>
+  private threshold:T.ShaderMaterial
+  private composite:T.ShaderMaterial
   private pixel=new T.Vector2()
   private depth=new V()
-  constructor(){
-    this.image.texture.colorSpace=T.SRGBColorSpace
-    const shader=new T.ShaderMaterial({
+  private heat=new T.Vector4()
+  constructor(r:T.WebGLRenderer){
+    const hdr=r.extensions.has('EXT_color_buffer_float')||r.extensions.has('EXT_color_buffer_half_float')
+    const type=hdr?T.HalfFloatType:T.UnsignedByteType
+    this.image=new T.WebGLRenderTarget(1,1,{type,depthTexture:new T.DepthTexture(1,1)})
+    this.glow=new T.WebGLRenderTarget(1,1,{type,depthBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+    const pass=(fragmentShader:string)=>new T.ShaderMaterial({
       uniforms:{source:{value:this.image.texture},zMap:{value:this.image.depthTexture},
-        pixel:{value:this.pixel},lens:{value:this.depth}},
+        halo:{value:this.glow.texture},heat:{value:this.heat},pixel:{value:this.pixel},lens:{value:this.depth}},
       depthWrite:false,depthTest:false,
       vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader:`varying vec2 v;
-        uniform sampler2D source,zMap;
+        uniform sampler2D source,zMap,halo;
         uniform vec2 pixel;
         uniform vec3 lens;
-        void main(){
-          float z=texture2D(zMap,v).x;
-          float dist=lens.x*lens.y/(lens.y-z*(lens.y-lens.x));
-          float blur=smoothstep(.38,1.7,abs(dist-lens.z)/max(lens.z,1.));
-          vec3 c=texture2D(source,v).rgb;
-          vec3 soft=vec3(0.),bloom=vec3(0.);
-          for(int i=0;i<8;++i){
-            float angle=float(i)*2.4;
-            vec2 d=vec2(cos(angle),sin(angle))*(1.+float(i)*.17);
-            vec3 tap=texture2D(source,v+pixel*d*(1.+blur*.78)).rgb;
-            soft+=tap;
-            bloom+=tap*smoothstep(.58,.99,max(max(tap.r,tap.g),tap.b));
-          }
-          c=mix(c,soft*.125,blur*.81)+bloom*.019;
-          c*=mix(vec3(.93,1.02,1.07),vec3(1.08,1.01,.92),smoothstep(.07,.7,c.g));
-          c*=1.-.39*dot(v-.5,v-.5);
-          gl_FragColor=vec4(c,1.);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`
+        uniform vec4 heat;
+        float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+        `+fragmentShader
     })
-    this.scene.add(new T.Mesh(new T.PlaneGeometry(2,2),shader))
+    this.threshold=pass(`
+      vec3 bright(vec2 d){
+        vec3 c=texture2D(source,v+d*pixel).rgb;
+        return min(c,vec3(9.))*smoothstep(.59,1.6,luma(c));
+      }
+      void main(){
+        gl_FragColor=vec4(.25*(bright(vec2(1.))+bright(vec2(-1.))+
+          bright(vec2(1.,-1.))+bright(vec2(-1.,1.))),1.);
+      }`)
+    this.composite=pass(`
+      void main(){
+        vec2 sampleUV=v;
+        if(heat.z>0.){
+          vec2 q=(v-heat.xy)/pixel/heat.z;
+          float falloff=1.-smoothstep(.05,1.,length(q*vec2(1.68,.86)));
+          if(falloff>0.){
+            float wave=sin(q.y*17.-heat.w*8.+sin(q.x*13.+heat.w*3.));
+            sampleUV.x+=pixel.x*falloff*wave*min(2.4,.035*heat.z);
+          }
+        }
+        vec3 c=texture2D(source,sampleUV).rgb;
+        float radius=.62;
+        float blur=0.;
+        if(lens.z>0.){
+          float z=texture2D(zMap,v).r;
+          float dist=lens.x*lens.y/(lens.y-z*(lens.y-lens.x));
+          blur=smoothstep(.45,1.84,abs(dist-lens.z)/max(lens.z,1.));
+          radius+=blur*1.6;
+        }
+        vec2 d=pixel*radius;
+        vec3 avg=.25*(texture2D(source,sampleUV+d).rgb+texture2D(source,sampleUV-d).rgb+
+          texture2D(source,sampleUV+vec2(d.x,-d.y)).rgb+texture2D(source,sampleUV+vec2(-d.x,d.y)).rgb);
+        float edge=smoothstep(.045,.35,abs(luma(avg-c)));
+        c=mix(c,avg,.27*edge+.63*blur);
+        c+=textureLod(halo,v,1.).rgb*.105+textureLod(halo,v,2.8).rgb*.145;
+        float y=luma(c);
+        c=mix(vec3(y),c,.94)*mix(vec3(.93,1.014,1.07),vec3(1.056,1.018,.965),smoothstep(.035,.65,y));
+        vec2 offset=v*(1.-v);
+        c*=.78+.22*pow(max(0.,16.*offset.x*offset.y),.58);
+        gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`)
+    this.quad=new T.Mesh(new T.PlaneGeometry(2,2),this.threshold)
+    this.screen.add(this.quad)
   }
-  draw(r:T.WebGLRenderer,world:T.Scene,c:T.PerspectiveCamera,focus:number){
+  begin(r:T.WebGLRenderer){
     const {width,height}=r.domElement
     this.image.setSize(width,height)
+    this.glow.setSize(Math.ceil(width/4),Math.ceil(height/4))
     this.pixel.set(1/width,1/height)
-    this.depth.set(c.near,c.far,focus)
     r.setRenderTarget(this.image)
     r.clear()
-    r.render(world,c)
+  }
+  finish(r:T.WebGLRenderer,c:T.PerspectiveCamera,focus:number,fireTime:number){
+    this.heat.z=0
+    if(fireTime>0){
+      const p=this.heat.set(hearth.x,hearth.y,hearth.z,1).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix)
+      if(p.w>.1)p.set(.5+.5*p.x/p.w,.5+.5*p.y/p.w,.24*c.projectionMatrix.elements[5]/(this.pixel.y*p.w),fireTime)
+    }
+    this.depth.set(c.near,c.far,focus)
+    this.quad.material=this.threshold
+    r.setRenderTarget(this.glow)
+    r.render(this.screen,this.camera)
+    this.quad.material=this.composite
     r.setRenderTarget(null)
-    r.render(this.scene,this.camera)
+    r.render(this.screen,this.camera)
   }
   release(){
     this.image.dispose()
-    const quad=this.scene.children[0] as T.Mesh<T.PlaneGeometry,T.ShaderMaterial>
-    quad.geometry.dispose()
-    quad.material.dispose()
+    this.glow.dispose()
+    this.quad.geometry.dispose()
+    this.threshold.dispose()
+    this.composite.dispose()
   }
 }

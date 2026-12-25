@@ -1,74 +1,139 @@
 import * as T from 'three'
+import { bankGLSL } from './shore'
+import bark from '../art/bark.webp'
+import barkNR from '../art/bark-nr.webp'
+import earth from '../art/earth.webp'
+import earthNR from '../art/earth-nr.webp'
+import rock from '../art/rock.webp'
+import rockNR from '../art/rock-nr.webp'
+import sand from '../art/sand.webp'
+import sandNR from '../art/sand-nr.webp'
+import leaf from '../art/leaf.webp'
+import leafNR from '../art/leaf-nr.webp'
+import spray from '../art/spray.webp'
+import wood from '../art/wood.webp'
+import woodNR from '../art/wood-nr.webp'
+import metal from '../art/metal.webp'
+import metalNR from '../art/metal-nr.webp'
 
-type Surface='bark'|'leaf'|'earth'|'rock'|'wood'
-const scale={bark:1.08,wood:.83,leaf:1.48,rock:.66,earth:.54}
+const maps={
+  bark:[bark,barkNR,.61],leaf:[leaf,leafNR,1],earth:[earth,earthNR,.32],
+  rock:[rock,rockNR,.72],wood:[wood,woodNR,.85],metal:[metal,metalNR,2],
+  spray:[spray,null,1]
+} as const
+type Surface=keyof typeof maps
+type Climate={
+  wind:{value:number},wet:{value:number},clockTime:{value:number},
+  solar:{value:T.Vector3},lightPower:{value:number},grain:{value:T.Texture}
+}
+const materials=new Map<Surface,T.MeshStandardMaterial>()
+const loader=new T.TextureLoader()
+const strand={value:null as T.Texture|null},strandNR={...strand}
+let level=-1
+export function surfaceMaterial(kind:Surface){
+  let mat=materials.get(kind)
+  if(!mat){
+    mat=new T.MeshStandardMaterial({
+      vertexColors:true,side:T.DoubleSide,metalness:kind==='metal'?.93:0,
+      alphaTest:kind==='spray'?.36:0
+    })
+    mat.customProgramCacheKey=()=>kind
+    materials.set(kind,mat)
+  }
+  return mat
+}
 
-// Seamless, neutral detail multiplies the existing species and biome colors.
-// Red carries height and green carries roughness in a single linear texture.
-function textures(kind:Surface,detail:boolean){
-  const n=detail?128:64
-  const image=()=>{
-    const c=document.createElement('canvas')
-    c.width=c.height=n
-    return c.getContext('2d')!
+function climateShader(kind:Surface,m:T.MeshStandardMaterial,weather:Climate){
+  const leaves=kind==='spray'||kind==='leaf',soil=kind==='earth'
+  m.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,weather,{strand,strandNR})
+    s.vertexShader='uniform float wind, clockTime; varying vec3 wp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      wp=(modelMatrix*vec4(transformed,1.)).xyz;
+      ${leaves?`
+      float sway=sin(wp.x*.93+wp.z*.57-clockTime*2.6)+.42*sin(wp.z*3.4+clockTime*4.);
+      float bend=smoothstep(0.,1.3,wp.y)*.058+smoothstep(2.,11.,wp.y)*.32;
+      transformed.xz+=vec2(1.,.38)*wind*bend*(.65+.58*sway);
+      transformed.y+=.022*wind*uv.y*sin(clockTime*5.+wp.x*4.);
+      `:''}
+    `)
+    s.fragmentShader=`
+      varying vec3 wp;
+      uniform float wet,lightPower,wind;
+      uniform vec3 solar;
+      uniform sampler2D grain,strand,strandNR;
+      ${bankGLSL}
+    `+s.fragmentShader
+    if(soil)s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec2 bed=wp.xz*.82;
+      float shore=1.-smoothstep(.22,1.38,wp.x-bankX(wp.z)+.28*(texture2D(grain,wp.xz*.043).r-.5));
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(strand,bed).rgb,shore);
+    `)
+    // X and Y of the tangent normal and roughness share one linear fetch.
+    s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      float roughnessFactor=roughness;
+      #ifdef USE_ROUGHNESSMAP
+        vec3 packedNR=texture2D(roughnessMap,vRoughnessMapUv).rgb;
+        ${soil?'packedNR=mix(packedNR,texture2D(strandNR,bed).rgb,shore);':''}
+        roughnessFactor*=packedNR.b;
+      #endif
+      roughnessFactor=max(.155,roughnessFactor*(1.-wet*${kind==='metal'?'.08':'.43'}));
+      diffuseColor.rgb*=1.-wet*${kind==='metal'?'.015':'.18'};
+    `).replace('#include <normal_fragment_maps>',`
+      #ifdef USE_NORMALMAP
+        vec2 xy=(packedNR.rg*2.-1.)*normalScale;
+        normal=normalize(tbn*vec3(xy,sqrt(max(.025,1.-dot(xy,xy)))));
+      #endif
+    `)
+    if(kind!=='metal'&&kind!=='wood')s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 p=(wp.xz-solar.xz*wp.y/max(.3,solar.y))*.013+wind*.001;
+      float gaps=texture2D(grain,p).r*.62+texture2D(grain,p*3.7).r*.38;
+      float dappling=smoothstep(.48,.73,gaps)*clamp(lightPower*.31,0.,1.);
+      outgoingLight*=mix(vec3(.89,.96,1.),vec3(1.46,1.29,.98),dappling);
+      ${leaves?`
+        vec3 sunView=mat3(viewMatrix)*solar;
+        float back=max(0.,-dot(sunView,normal));
+        float halo=pow(max(0.,-dot(normalize(vViewPosition),sunView)),4.);
+        outgoingLight+=diffuseColor.rgb*vec3(1.28,1.07,.38)*(.04+.17*halo)*back*lightPower;
+      `:''}
+      #include <opaque_fragment>
+    `)
   }
-  const color=image(),relief=detail?image():undefined
-  const pixels=color.createImageData(n,n),data=relief?.createImageData(n,n)
-  const wave=Math.sin,tau=2*Math.PI
-  let seed=49
-  for(let y=0,k=0;y<n;y++)for(let x=0;x<n;x++,k+=4){
-    const u=x*tau/n,v=y*tau/n
-    seed=Math.imul(seed,1664525)+1013904223>>>0
-    const grain=seed/4294967296-.5
-    const field=wave(3*u+wave(5*v))+wave(7*v+wave(u*6))+wave(11*u-9*v)
-    let h=.54+field*.095+grain*.38
-    if(kind==='bark'){
-      const furrow=u*13+wave(v*2+u*3)*1.2+wave(v*4+u*6)*.53
-      h=.63-.5*(.5+.5*wave(furrow))**4+.14*wave(furrow*2)+grain*.22
-    }else if(kind==='wood'){
-      h=.57+.24*wave(v*24+2*wave(u+v*4)+.6*wave(3*u))+grain*.19
-    }else if(kind==='leaf'){
-      h=.61+.19*wave(14*(v+Math.abs(wave(u))))+field*.066+grain*.13
-    }else if(kind==='rock')h=.57+.13*field+grain*.27-.23*(Math.abs(field)<.14?1:0)
-    const value=183+78*h
-    pixels.data.set([value,value,kind==='wood'?value-5:value,255],k)
-    if(data)data.data.set([h*255,226-h*61,0,255],k)
-  }
-  color.putImageData(pixels,0,0)
-  if(data)relief!.putImageData(data,0,0)
-  const texture=(ctx:CanvasRenderingContext2D)=>{
-    const t=new T.CanvasTexture(ctx.canvas)
-    t.wrapS=t.wrapT=T.RepeatWrapping
-    t.repeat.setScalar(scale[kind])
+}
+
+export function configureSurfaces(quality:number,weather:Climate,refresh:()=>void){
+  if(level===quality)return
+  level=quality
+  const texture=(url:string,repeat:number,color=true)=>{
+    const t=loader.load(url,loaded=>{
+      if(!quality&&loaded.image.width>256){
+        const small=document.createElement('canvas')
+        small.width=small.height=256
+        small.getContext('2d')!.drawImage(loaded.image,0,0,256,256)
+        loaded.image=small
+      }
+      refresh()
+    })
+    if(color)t.colorSpace=T.SRGBColorSpace
+    if(url!==spray)t.wrapS=t.wrapT=T.RepeatWrapping
+    t.repeat.setScalar(repeat)
+    t.anisotropy=[1,2,4][quality]
     return t
   }
-  const map=texture(color)
-  map.colorSpace=T.SRGBColorSpace
-  return {map,packed:relief?texture(relief):null}
-}
-
-const surfaces=new Map<Surface,T.MeshStandardMaterial>()
-export function surfaceMaterial(kind:Surface){
-  let material=surfaces.get(kind)
-  if(!material){
-    material=new T.MeshStandardMaterial({
-      vertexColors:true,color:0xffffff,side:T.DoubleSide,
-      bumpScale:kind==='rock'?.058:kind==='leaf'?.016:.037,
-      roughness:kind==='leaf'?.76:.96
-    })
-    surfaces.set(kind,material)
-  }
-  return material
-}
-export function configureSurfaces(quality:number){
-  for(const [kind,m] of surfaces){
-    const detail=quality>0&&(quality===2||kind!=='leaf')
-    if(m.map&&!!m.bumpMap===detail)continue
+  strand.value?.dispose()
+  strandNR.value?.dispose()
+  strand.value=texture(sand,1)
+  strandNR.value=quality?texture(sandNR,1,false):null
+  for(const kind of Object.keys(maps) as Surface[]){
+    const m=surfaceMaterial(kind),[color,nr,repeat]=maps[kind]
     m.map?.dispose()
-    m.bumpMap?.dispose()
-    const {map,packed}=textures(kind,detail)
-    m.map=map
-    m.roughnessMap=m.bumpMap=packed
+    m.normalMap?.dispose()
+    m.map=texture(color,repeat)
+    m.normalMap=m.roughnessMap=quality&&nr?texture(nr,repeat,false):null
+    m.roughness=m.normalMap?1:kind==='metal'?.39:kind==='leaf'||kind==='spray'?.63:.89
+    m.normalScale.setScalar(kind==='bark'?.86:.68)
+    climateShader(kind,m,weather)
     m.needsUpdate=true
   }
 }

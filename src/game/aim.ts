@@ -57,18 +57,21 @@ export class Aim{
       if(tree.state!=='alive')continue
       const u=tree.pos.x-o.x,v=tree.pos.z-o.z
       const extra=Math.min(.28,padding*Math.hypot(u,v)*2*Math.tan(camera.fov*PI/360)/innerHeight)
-      const segment=(low:number,high:number,start:number,end:number,r:number)=>{
-        const slope=(end-start)/(high-low),dx=d.x-slope*d.y
-        const x=u+start+slope*(o.y-low),a=dx*dx+d.z*d.z,b=dx*x+d.z*v
-        const delta=b*b-a*(x*x+v*v-(tree.r*r+extra)**2)
+      const segment=(low:number,high:number,start:number,end:number,r:number,z=0,Z=0)=>{
+        const slope=(end-start)/(high-low),dx=d.x-slope*d.y,dz=d.z-(Z-z)/(high-low)*d.y
+        const x=u+start+slope*(o.y-low),q=v+z+(Z-z)/(high-low)*(o.y-low),a=dx*dx+dz*dz,b=dx*x+dz*q
+        const delta=b*b-a*(x*x+q*q-(tree.r*r+extra)**2)
         if(delta<0||b<=0||a<1e-8)return
         const t=(b-Math.sqrt(delta))/a,h=o.y+d.y*t
         if(t<0||t>=closest||h<low-.06||h>high+.06)return
         best=tree;closest=t
       }
       segment(0,CUT+.42,0,0,1.11)
-      segment(CUT+.42,tree.h*.52,0,tree.lean*.18,1.04)
-      segment(tree.h*.52,tree.h*.96,tree.lean*.18,tree.lean,.9)
+      const spine=tree.spine
+      for(let i=1;i<spine.length;i++){
+        const a=spine[i-1],b=spine[i]
+        segment(a.y,b.y,a.x,b.x,a.r*1.035,a.z,b.z)
+      }
     }
     return best
   }

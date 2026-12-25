@@ -14,6 +14,13 @@ const rock=new T.DodecahedronGeometry(1).getAttribute('position')
 const crystal=new T.IcosahedronGeometry(1).getAttribute('position')
 // Build many small, flat-shaded shapes into one draw call per patch.
 export class Batch{
+  constructor(private alongGrain=false){}
+  // Only store explicit UVs where the dominant-plane projection is unsuitable.
+  private mapping=new Map<number,number[]>()
+  uv(u:number,v:number,U:number,V:number){
+    this.mapping.set(this.p.length-18,[u,v,U,v,u,V])
+    this.mapping.set(this.p.length-9,[U,v,U,V,u,V])
+  }
   p:number[]=[]
   c:number[]=[]
   tri(a:Vec,b:Vec,c:Vec,ca:Tint,cb:Tint=ca,cc:Tint=ca){
@@ -41,7 +48,7 @@ export class Batch{
     }
   }
   rod(a:Vec,b:Vec,r:number,s:number,color:Tint,sides=6,end:Tint=color,cap=true){
-    const dir=b.clone().sub(a).normalize()
+    const length=a.distanceTo(b),dir=b.clone().sub(a).normalize()
     const u=new V(Math.abs(dir.y)>.95?1:0,Math.abs(dir.y)>.95?0:1,0).cross(dir).normalize()
     const w=dir.clone().cross(u)
     const ring=(i:number)=>u.clone().multiplyScalar(cos(i*TAU/sides)).addScaledVector(w,sin(i*TAU/sides))
@@ -50,6 +57,13 @@ export class Batch{
       const p=a.clone().addScaledVector(e,r),q=a.clone().addScaledVector(f,r)
       const t=b.clone().addScaledVector(f,s),v=b.clone().addScaledVector(e,s)
       this.quad(p,q,t,v,color,end)
+      if(this.alongGrain){
+        // Rotate the grain along each beam; offset repeated neighbouring logs.
+        const offset=a.y*1.317+a.x*.731+a.z*.493
+        const u=offset+length,v=i*TAU*r/sides+offset,V=(i+1)*TAU*r/sides+offset
+        this.mapping.set(this.p.length-18,[offset,v,offset,V,u,v])
+        this.mapping.set(this.p.length-9,[offset,V,u,V,u,v])
+      }
       if(cap){this.tri(a,q,p,color);this.tri(b,v,t,end)}
     }
   }
@@ -60,6 +74,8 @@ export class Batch{
       const key=Math.floor(this.p[i]/width)*128+Math.floor(this.p[i+2]/width)
       let cell=cells.get(key)
       if(!cell){cell=new Batch();cells.set(key,cell)}
+      const uv=this.mapping.get(i)
+      if(uv)cell.mapping.set(cell.p.length,uv)
       for(let j=i;j<i+9;j++){
         cell.p.push(this.p[j])
         cell.c.push(this.c[j])
@@ -71,6 +87,7 @@ export class Batch{
       scene.add(mesh)
     }
     this.p.length=this.c.length=0
+    this.mapping.clear()
   }
   geometry(textured=false){
     const g=new T.BufferGeometry()
@@ -89,7 +106,26 @@ export class Batch{
           uv[j*2+1]=this.p[j*3+(flat?2:1)]
         }
       }
+      this.mapping.forEach((coords,offset)=>uv.set(coords,offset/3*2))
       g.setAttribute('uv',new T.BufferAttribute(uv,2))
+    }
+    return g
+  }
+  // Smooth coincident vertices without welding the longitudinal UV seam.
+  static soften(g:T.BufferGeometry,first=0,end=g.getAttribute('position').count){
+    const pos=g.getAttribute('position'),n=g.getAttribute('normal')
+    const bins=new Map<number,T.Vector3>()
+    const key=(i:number)=>Math.round(pos.getX(i)*2000)*1e10+Math.round(pos.getY(i)*2000)*1e5+Math.round(pos.getZ(i)*2000)
+    const v=new V()
+    for(let i=first;i<end;i++){
+      const k=key(i)
+      let sum=bins.get(k)
+      if(!sum){sum=new V();bins.set(k,sum)}
+      sum.add(v.fromBufferAttribute(n,i))
+    }
+    for(let i=first;i<end;i++){
+      const sum=bins.get(key(i))!.normalize()
+      if(sum.lengthSq()>.5)n.setXYZ(i,sum.x,sum.y,sum.z)
     }
     return g
   }

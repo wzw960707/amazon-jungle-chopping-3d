@@ -530,9 +530,9 @@ export class Camp{
   tick(dt:number,t:number){
     this.clock+=dt
     const world=this.game.world
-    this.evening.tick(dt,t,this.c.level,world.night,world.weather.cover,this.game.camera,!this.data.quality||navigator.hardwareConcurrency<=2)
+    this.evening.tick(dt,t,this.c.level,world.night,world.weather.cover,this.game.camera,!this.data.quality)
     this.captain.tick(t,this.view==='captain',this.game.world.night)
-    this.lodge.tick(dt,t,this.game.world.night)
+    this.lodge.tick(dt,t,this.game.world.night,!this.data.quality)
     this.fishing.tick(dt,t,this.drawer,this.game.input.reeling)
     this.garden.tick(dt,t)
   }

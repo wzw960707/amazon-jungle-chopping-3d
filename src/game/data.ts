@@ -1,11 +1,11 @@
 import {readVoyage,type Voyage} from './voyage'
 import {readCamp,type CampData} from '../camp/state'
 export const species = [
-  {name:'普通红木', hp:6, wood:8, r:0.64, h:8, bark:0x984b2a, crown:0x52ac36},
-  {name:'高大木棉', hp:10, wood:15, r:0.78, h:11, bark:0x816043, crown:0x7eb83c},
-  {name:'热带棕榈', hp:4, wood:5, r:0.35, h:5.5, bark:0xb57340, crown:0x6ac933},
-  {name:'发光铁木', hp:16, wood:28, r:0.68, h:8.2, bark:0x55516a, crown:0x17ae98},
-  {name:'巨型古树', hp:24, wood:45, r:1.12, h:12, bark:0x69402c, crown:0x429439},
+  {name:'普通红木', hp:6, wood:8, r:0.64, h:8, bark:0xa87150, crown:0x6c963d},
+  {name:'高大木棉', hp:10, wood:15, r:0.78, h:11, bark:0x95816a, crown:0x95ab4f},
+  {name:'热带棕榈', hp:4, wood:5, r:0.35, h:5.5, bark:0xac8758, crown:0x6ac933},
+  {name:'发光铁木', hp:16, wood:28, r:0.68, h:8.2, bark:0x756b70, crown:0x3a9369},
+  {name:'巨型古树', hp:24, wood:45, r:1.12, h:12, bark:0x795a43, crown:0x57823d},
 ]
 export const golden={name:'黄金古树',hp:12,wood:42}
 export const ranks=[

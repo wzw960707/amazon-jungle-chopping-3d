@@ -1,7 +1,7 @@
 import {Batch, V, polar, tint, TAU, PI, sin, cos, type Vec, type Tint} from './geo'
 
 type Random=()=>number
-const greens=[0x39a333,0x86ca26,0x119453,0x6cc635,0x42b541,0x0c8750,0x229c62]
+const greens=[0x598442,0x8ca648,0x277748,0x668f42,0x489444,0x236745,0x39815b]
 export function leaf(g:Batch,p:Vec,a:number,l:number,rise:number,arc:number,w:number,col:Tint,sections=5,split=false){
   const d=polar(a,l,rise),side=polar(a+PI/2,w), line=(t:number)=>p.clone().addScaledVector(d,t).add(new V(0,4*arc*t*(1-t),0))
   for(let j=0;j<sections;j++){
@@ -12,12 +12,28 @@ export function leaf(g:Batch,p:Vec,a:number,l:number,rise:number,arc:number,w:nu
         return line(v+cut*b).addScaledVector(side,s*b).add(new V(0,-w*b*(split?.55:.32),0))
       }
       const x=edge(t,split?.065:0),y=edge(u,split?.033:0)
-      const c=s===1?1:.69
+      const c=s===1?1:.94
       const low=tint(col,c*(.34+.9*t)),high=tint(col,c*(.34+.9*u))
       g.quad(m,x,y,n,low,high)
+      g.uv(.5,t,.5+.5*s,u)
     }
   }
 }
+// A spray is a textured branch, curved at its midrib. Different inclinations
+// preserve open sky between the leaves from below and from across the river.
+export function spray(g:Batch,p:Vec,a:number,length:number,rise:number,width:number,color:Tint,roll:number){
+  const right=polar(a+PI/2,width*cos(roll),width*sin(roll))
+  const end=p.clone().add(polar(a,length,rise))
+  const mid=p.clone().lerp(end,.51)
+  mid.y+=length*.13
+  for(let i=0;i<2;i++){
+    const m=i?mid:p,n=i?end:mid
+    g.quad(m.clone().sub(right),m.clone().add(right),n.clone().add(right),n.clone().sub(right),
+      tint(color,i?.88:.57),tint(color,i?1.23:.88))
+    g.uv(0,i*.5,1,i*.5+.5)
+  }
+}
+
 export function bush(g:Batch,p:Vec,size:number,rnd:Random,n=9){
   const angle=rnd()*TAU,base=greens[Math.floor(rnd()*greens.length)]
   for(let i=0;i<n;i++){
@@ -31,15 +47,15 @@ export function fern(g:Batch,p:Vec,size:number,rnd:Random){
   for(let k=0;k<n;k++){
     const a=k*TAU/n+rnd()*.4, l=size*(.6+.48*rnd()),h=rnd()*.53
     const curve=(t:number)=>p.clone().add(polar(a,l*t,l*t*(1.6-t*1.55+h)))
-    const green=tint(k%2?0x70cb21:0x3cb531,.55+rnd()*.74)
+    const green=tint(k%2?0x8eae3e:0x559738,.55+rnd()*.74)
     for(let i=0;i<10;i++){
       const t=i/10, m=curve(t),end=curve(t+.1)
       const col=tint(green,.42+t*.85)
       g.quad(m,m.clone().add(polar(a+PI/2,.015)),end.clone().add(polar(a+PI/2,.011)),end,0xa8d93c)
       if(i<2)continue
       for(const s of [-1,1]){
-        const w=l*(1.15-t)*.22,pt=m.clone().add(polar(a+s*.94,w,.035))
-        g.tri(m,pt,end,col,tint(col,1.35),col)
+        const w=l*(1.15-t)*.27
+        leaf(g,m,a+s*(.97+.09*sin(k+i)),w,.013,.047*l,w*.17,col,3)
       }
     }
   }
@@ -68,7 +84,7 @@ export function vine(g:Batch,start:Vec,end:Vec,dip:number,rnd:Random,leaves=true
     p.y-=sin(t*PI)*dip
     p.x+=.08*sin(t*9)
     g.rod(m,p,.021,.024,0x42551b,4,0x456424,false)
-    if(leaves && rnd()>.28)leaf(g,p,i*2.4,.15+rnd()*.15,-.22,.07,.084,tint(0x76bf2e,.47+rnd()*.7),3)
+    if(leaves && rnd()>.28)leaf(g,p,i*2.4,.15+rnd()*.15,-.22,.07,.084,tint(0x80a944,.47+rnd()*.7),3)
     m=p
   }
 }
@@ -76,7 +92,7 @@ export function palm(g:Batch,p:Vec,r:number,rnd:Random){
   for(let k=0;k<15;k++){
     const a=2.4*k,l=r*(2.2+rnd()*1.35),h=l*(k/14*1.25-.66)
     const curve=(t:number)=>p.clone().add(polar(a,l*t*(1-k/38),h*t+l*1.36*t*(1-t)))
-    const c=tint(k<5?0x229841:0x7dc828,.7+rnd()*.55)
+    const c=tint(k<5?0x3e7538:0x7da345,.7+rnd()*.55)
     for(let i=0;i<15;i++){
       const t=i/15,m=curve(t),q=curve((i+1)/15)
       g.rod(m,q,.044*r*(1-t),.044*r*(1-t-.06),0x8aab42,4,0x84a633,false)
@@ -107,7 +123,7 @@ export function calathea(g:Batch,p:Vec,scale:number,rnd:Random){
   const a=rnd()*TAU
   for(let j=0;j<8;j++){
     const b=a+j*2.4,h=scale*(.5+j*.07),l=scale*(.84-j*.065)
-    const base=tint(j%3===0?0x94cf38:0x14935d,.58+.56*rnd())
+    const base=tint(j%3===0?0x96b647:0x2b8650,.58+.56*rnd())
     const mid=(u:number)=>p.clone().add(polar(b,u*l,u*h+u*(1-u)*h*1.13))
     const edge=(u:number,s:number)=>{
       const size=scale*.183*Math.max(0,sin(PI*u))**.75
@@ -119,7 +135,7 @@ export function calathea(g:Batch,p:Vec,scale:number,rnd:Random){
       for(const s of [-1,1]){
         const bright=(s===1?.94:.68)*(.45+u)
         g.quad(m,edge(Math.min(1,u*1.04),s),edge(v,s),n,tint(base,bright),tint(base,bright*1.26))
-        if(i>1&&i<7)g.tri(m,mid(u+.016).setY(m.y+.02),edge(v,s),tint(0xa7dc4c,.76))
+        g.uv(.5,u,.5+s*.5,v)
       }
       g.rod(m,n,scale*.011*(1-u),scale*.011*(1-v),0xc7d95b,3,0x9ab638,false)
     }

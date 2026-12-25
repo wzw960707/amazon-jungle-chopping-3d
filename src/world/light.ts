@@ -1,64 +1,7 @@
 import * as T from 'three'
-import { Batch, V, seed, TAU, PI, sin, cos, glow, unlit, type Vec } from './geo'
+import { Batch, V, seed, PI, sin, cos, glow, unlit, type Vec } from './geo'
 import { leaf } from './plants'
 import type { Tree } from './tree'
-
-// A small procedural sky strip reflected about the rippling surface normal.
-// With no second scene pass the river stays animated on the cached renderer.
-function riverBank(){
-  const canvas=document.createElement('canvas')
-  canvas.width=1024;canvas.height=256
-  const c=canvas.getContext('2d')!,random=seed(497)
-  const sky=c.createLinearGradient(0,256,0,0)
-  sky.addColorStop(0,'#a3ffef');sky.addColorStop(.4,'#fffbd7');sky.addColorStop(1,'#8ee5ff')
-  c.fillStyle=sky;c.fillRect(0,0,1024,256)
-  for(let layer=0;layer<3;layer++){
-    c.fillStyle=['#53a7a2','#176858','#0c454a'][layer]
-    for(let i=0;i<48;i++){
-      const x=random()*1024,y=38+layer*55+random()*61
-      c.fillRect(x,y,3+random()*8,256-y)
-      for(let j=0;j<5;j++){
-        c.beginPath()
-        c.ellipse(x+random()*51-24,y+random()*30,12+random()*17,15+random()*29,random()*2,0,TAU)
-        c.fill()
-      }
-    }
-  }
-  const map=new T.CanvasTexture(canvas)
-  map.wrapS=T.RepeatWrapping
-  map.colorSpace=T.SRGBColorSpace
-  return map
-}
-
-export function stream(clock:{value:number},sun:T.DirectionalLight){
-  const material=new T.MeshLambertMaterial({color:0x15adac,emissive:0x0b797b,emissiveIntensity:.32})
-  const sky=riverBank()
-  material.onBeforeCompile=s=>{
-    s.uniforms.bank={value:sky}
-    s.uniforms.flow=clock
-    s.uniforms.riverSun={value:sun.position}
-    s.uniforms.riverTint={value:sun.color}
-    s.vertexShader='varying vec3 surface;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      surface=(modelMatrix * vec4(transformed,1.)).xyz;`)
-    s.fragmentShader='uniform sampler2D bank; uniform float flow; uniform vec3 riverSun,riverTint; varying vec3 surface;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-      vec2 p=surface.xz;
-      float a=sin(p.y*11.0-flow*2.2+1.4*sin(p.x*3.+flow*.76));
-      float b=sin(p.y*27.0+p.x*4.0-flow*3.7+cos(p.x*5.4-flow));
-      float c=sin(dot(p,vec2(6.2,3.4))+flow*1.07+sin(p.x*4.-flow*.54));
-      vec3 n=normalize(vec3(b*.042+c*.046,1.,a*.059+b*.048));
-      vec3 eye=normalize(cameraPosition-surface);
-      vec3 r=reflect(-eye,n);
-      vec3 shore=texture2D(bank,vec2(atan(r.z,r.x)/6.283185+.5,clamp(r.y*1.65,0.,1.))).rgb;
-      float edge=pow(1.-clamp(dot(n,eye),0.,1.),3.);
-      vec3 tint=mix(vec3(.006,.065,.095),vec3(.8,1.,.93),min(1.,length(outgoingLight)*1.65));
-      outgoingLight=mix(outgoingLight,shore*tint,0.28+.46*edge);
-      float sunPath=pow(max(0.,dot(r,normalize(riverSun))),72.);
-      outgoingLight+=riverTint*tint*sunPath*1.8+tint*smoothstep(1.95,2.36,a+b+.41*c)*.52;
-      #include <opaque_fragment>`)
-  }
-  return material
-}
 
 // A feathered shaft is shared by all the overlapping gaps in the canopy.
 export function lightShafts(){

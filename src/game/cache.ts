@@ -62,10 +62,17 @@ export class ForestCache{
       this.fixed.layers.set(1)
       this.target.setSize(width,height)
       camera.layers.set(0)
+      const output=renderer.getRenderTarget()
+      const type=output?.texture.type??T.UnsignedByteType
+      if(this.target.texture.type!==type){
+        this.target.dispose()
+        this.target.texture.type=type
+        this.target.texture.colorSpace=type===T.HalfFloatType?T.NoColorSpace:T.SRGBColorSpace
+      }
       renderer.setRenderTarget(this.target)
       renderer.clear()
       renderer.render(scene,camera)
-      renderer.setRenderTarget(null)
+      renderer.setRenderTarget(output)
     }
     const bg=scene.background
     scene.background=null
