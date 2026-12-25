@@ -1,0 +1,45 @@
+const shapes={
+  sun:'<circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 1v2M12 21v2M1 12h2M21 12h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5M4.2 19.8l1.5-1.5M18.3 5.7l1.5-1.5"/>',
+  sunrise:'<path d="M3 17h18M6 21h12M5 13a7 7 0 0 1 14 0ZM12 1v2M3 5l1.5 1.5m15 0L21 5M1 12h1m20 0h1"/>',
+  sunset:'<path d="M2 18h20M6 22h12M6 14a6 6 0 0 1 12 0ZM12 1v4m-3-3 3 3 3-3M2 6l2 2m16 0 2-2"/>',
+  moon:'<path d="M20.8 14.2A9 9 0 0 1 9.7 3.1 9 9 0 1 0 20.8 14.2ZM17 2v6m-3-3h6"/>',
+  mist:'<path d="M3 6h14M7 10h14M2 14h14M6 18h16"/>',
+  rain:'<path d="M5 15A4 4 0 0 1 5 7a6 6 0 0 1 11.5 0A4.2 4.2 0 0 1 19 15M10 13l-2 4m7-4-2 4m-2 3-1 2m8-4-1 2"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',
+  check:'<path d="m4 12 5 5L20 6"/>',
+  close:'<path d="m6 6 12 12M6 18 18 6"/>',
+  sound:'<path d="M11 4 6 8H3v8h3l5 4zm4 5a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>',
+  muted:'<path d="M11 4 6 8H3v8h3l5 4zm5 5 6 6m-6 0 6-6"/>',
+  settings:'<path d="M10 2h4l.7 2.6 2 .9L19 4.2l2.7 3.4-1.8 2 .3 2.3 2.3 1.6-1.4 4-2.7-.2-1.6 1.6.1 2.2-4 1.2-1.5-2.1-2.1-.5-2.1 1.5-3.2-2.7.9-2.5-.9-1.9-2.5-.6V10l2.5-.9.9-2-1-2.1L7 2.9l2.1 1.5Z"/><circle cx="12" cy="12" r="3.45"/>',
+  shop:'<path d="M4 4h16l2 6a3.25 3.25 0 0 1-6.6 0 3.4 3.4 0 0 1-6.8 0A3.25 3.25 0 0 1 2 10zm0 9v7h16v-7M9 20v-4h6v4"/>',
+  fire:'<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 23C2 23 1 13 8 7q-.6 4 1.6 4C13 8 10 3 10 1c6 2 9 8 8 11q1.6-1.5 1.6-4C25 17 19 23 12 23m0-2q7-1 .5-9Q13 15 10 16q-3 4 2 5"/>',
+  lotus:'<path d="M12 19c-5-4-5-10 0-16 5 6 5 12 0 16Zm-4-9Q5 8 2 8q0 11 10 11 10 0 10-11-3 0-6 2M3 19q4 3 9 0 5 3 9 0"/>',
+  help:'<circle cx="12" cy="12" r="9.5"/><path d="M8.9 9a3.2 3 0 1 1 4.7 2.7q-1.6.9-1.6 2.2m0 3.1h.01"/>',
+  mouse:'<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 2v8M5 10h14"/><path d="M11 3Q6 4 6 9h5Z" fill="currentColor" stroke="none"/>',
+  leaf:'<path d="M4 19q5-8 13-11M6 16C0 6 11 4 21 3q0 19-13 14"/>'
+}
+export type Icon=keyof typeof shapes
+export function icon(name:Icon){
+  return '<svg aria-hidden="true" class="ic '+name+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+shapes[name]+'</svg>'
+}
+export const logIcon=`<svg class="logs" aria-hidden="true" viewBox="0 0 64 56">
+  <g stroke="#4c2817" stroke-width="2.3" stroke-linejoin="round">
+    ${[[18,30],[38,33],[27,15]].map(([x,y])=>`<g transform="translate(${x} ${y}) rotate(-21)">
+    <path fill="#a34a1e" d="M-6-11H12Q23-10 23 0T13 11H-6Z"/>
+    <path fill="#ed8935" stroke="none" d="M-5-10h18q4 0 7 6H-4Z"/>
+    <path d="M4-2h10M4 5h16" stroke="#733211"/>
+    <ellipse rx="10.4" ry="11.6" cx="-6" fill="#ffcc70"/>
+    <ellipse rx="6" ry="7" cx="-6" fill="#e69647" stroke="#b95a23" stroke-width="1.5"/>
+    <path fill="none" d="M-9 2q-1-6 3-5t1 5" stroke="#ffdc8a" stroke-width="2"/>
+    </g>`).join('')}
+  </g>
+  <path fill="#9ae643" stroke="#285524" stroke-width="2" d="M9 25Q1 23 1 12q12 2 11 13Q6 10 19 5q2 15-10 20"/>
+</svg>`
+export function toolIcon(id:number){
+  const col=['#8397a4','#8dbadc','#606b8b','#b497ff','#ffbd35','#24a4b8'][id]
+  const handle='<rect x="28" y="5" width="9" height="56" rx="3" fill="#a45a2c" stroke="#412918" stroke-width="2"/><path d="M31 9v49" stroke="#ffc479" stroke-width="2.5"/><path d="M28 42h9m-9 5h9m-9 5h9" stroke="#623118" stroke-width="3"/>'
+  const blade=id<4?`<path d="M43 11 29 13 9 7Q2 20 8 34L29 24h14Z" fill="${col}" stroke="#293338" stroke-width="2"/><path d="M10 9Q5 19 9 32l7-3Q12 17 17 11Z" fill="#ebfaff"/><path d="m17 12 11 3-12 5" fill="#fff" opacity=".54"/><path d="M27 11l11 14m-11 0 11-14M32 10v17" stroke="#613b20" stroke-width="6"/><path d="M27 11l11 14m-11 0 11-14M32 10v17" stroke="#ffcc79" stroke-width="3"/>`:
+    `<path d="M25 46 21 8 36 0l4 39Z" fill="${col}" stroke="${id===4?'#fff288':'#7affff'}" stroke-width="4"/><path d="M21 43h23" stroke="#624325" stroke-width="5"/>`
+  const one='<g transform="rotate(38 32 32)">'+handle+blade+'</g>'
+  return '<svg class="tool" viewBox="0 0 64 64" aria-hidden="true">'+(id===3?'<g transform="translate(64 0) scale(-1 1)">'+one+'</g>':'')+one+'</svg>'
+}

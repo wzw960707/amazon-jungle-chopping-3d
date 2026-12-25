@@ -1,0 +1,165 @@
+import * as T from 'three'
+import { Batch, V, C, seed, tint, sin, cos, glow, matte, unlit } from './geo'
+import { butterflyWing } from './plants'
+import { land } from './land'
+import type { Save } from '../game/data'
+
+const light=[
+  {sky:0xfff7b9,fog:0x79dfcc,sun:0xffebac,top:0xfffadc,bottom:0xa5c8cd,power:2.29,ambient:2.21,x:-11,y:14},
+  {sky:0x8de9ff,fog:0x79dbe1,sun:0xfffbdc,top:0xe6ffff,bottom:0xb1c6d4,power:2.3,ambient:2.02,x:4,y:20},
+  {sky:0xffac64,fog:0xffae77,sun:0xff913f,top:0xffcebe,bottom:0xba86bc,power:2.7,ambient:1.8,x:15,y:9},
+  {sky:0x18234c,fog:0x245581,sun:0x6389ff,top:0x8fb9ff,bottom:0x6454b5,power:1.72,ambient:1.17,x:-8,y:11}
+]
+export class World{
+  scene=new T.Scene()
+  trees=land(this.scene)
+  sun=new T.DirectionalLight()
+  hemi=new T.HemisphereLight()
+  fog=new T.FogExp2(0xffffff)
+  river=new T.MeshLambertMaterial({color:0x22c9c1,emissive:0x0c7673,emissiveIntensity:.4})
+  foam=new T.Group()
+  rain:T.LineSegments
+  dust:T.Points<T.BufferGeometry,T.PointsMaterial>
+  rays:T.Mesh
+  shine:T.Sprite
+  butterflies:T.Group[]=[]
+  private wind={value:0}
+  night=false
+  raining=false
+  constructor(){
+    this.scene.background=new C()
+    this.scene.fog=this.fog
+    this.sun.castShadow=true
+    this.sun.shadow.mapSize.setScalar(2048)
+    Object.assign(this.sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:.5,far:52})
+    this.sun.shadow.normalBias=.027
+    this.sun.shadow.bias=-.00035
+    this.sun.shadow.radius=2
+    this.scene.add(this.sun,this.hemi)
+    this.sun.layers.enable(1);this.hemi.layers.enable(1)
+    // Soft, moving gaps of light through the canopy, in world coordinates.
+    matte.onBeforeCompile=(s)=>{
+      s.uniforms.wind=this.wind
+      s.vertexShader='uniform float wind; varying vec3 wp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        float height=(modelMatrix*vec4(transformed,1.)).y;
+        transformed.x+=wind*smoothstep(3.5,12.,height)*.115;
+      `).replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nwp=(modelMatrix*vec4(transformed,1.)).xyz;')
+      s.fragmentShader='uniform float wind; varying vec3 wp;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+        vec2 q=wp.xz+vec2(wp.y*.57,wp.y*.26);
+        float w=sin(q.x*4.5+wind)+cos(q.y*5.2+q.x*1.1)+sin(7.*q.y-3.*q.x+wind*.5)+.52*sin(q.x*13.5+q.y*16.);
+        outgoingLight *= mix(vec3(.81,.89,.94),vec3(1.36,1.22,1.02),smoothstep(.62,1.85,w));
+        #include <opaque_fragment>`)
+    }
+    const rnd=seed(56)
+    const water=new T.Mesh(new T.PlaneGeometry(9,56).rotateX(-Math.PI/2),this.river)
+    water.position.set(-6.88,-.122,-3)
+    water.receiveShadow=true
+    const ripples=new Batch(),falls=new Batch()
+    for(let i=0;i<430;i++){
+      const v=new V(-3-rnd()*6,-.108,11-rnd()*28)
+      const l=.12+rnd()**3*.88
+      ripples.tri(v,v.clone().add(new V(l,0,0)),v.clone().add(new V(.08,0,.05)),i%4===0?0xfffaca:0x79f2cb)
+    }
+    for(let i=0;i<9;i++){
+      const x=-8.64+i*.6
+      falls.ball(new V(x,1.29,-12.14),1.18,2.64,1.38,i%2?0x376054:0x42685a,i)
+      falls.ball(new V(x,3.34,-12.13),1.12,.65,1.26,0x70a624,i)
+    }
+    for(let i=0;i<24;i++){
+      const x=-7.34+i*.093,y=3.36+rnd()*.19,z=-11.1+rnd()*.25
+      falls.rod(new V(x,y,z),new V(x,0,z+1),.1,.18,tint(0x72f6ff,.59+rnd()*.92),5,0xfaffff)
+      falls.ball(new V(x,.05,z+1),.75,.49,.77,0xc3fffa,0,true)
+    }
+    this.foam.add(ripples.mesh(unlit,false))
+    this.scene.add(water,this.foam,falls.mesh(undefined,false))
+    const shafts=new Batch()
+    for(let i=0;i<13;i++){
+      const x=-10+rnd()*7,z=rnd()*6-4,l=rnd()*.55+.08
+      shafts.quad(new V(x,10,z),new V(x+l,10,z),new V(x+8+l*2,0,z-3),new V(x+8,0,z-3),0xfffbb6,0xffe6a3)
+    }
+    this.rays=shafts.mesh(new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.068,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}),false)
+    this.shine=new T.Sprite(new T.SpriteMaterial({map:glow,color:0xfff097,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false}))
+    this.shine.position.set(-4.55,4.14,-6.1)
+    this.shine.scale.setScalar(8.7)
+    const drops=[],dust=[]
+    for(let i=0;i<2000;i++){
+      const x=rnd()*26-13,y=rnd()*11,z=rnd()*26-13
+      drops.push(x,y,z,x+.036,y+.25,z)
+      if(i<720)dust.push(x,y*.52,z)
+    }
+    const geometry=(p:number[])=>new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(p,3))
+    this.rain=new T.LineSegments(geometry(drops),new T.LineBasicMaterial({color:0xd2f7ff,transparent:true,depthWrite:false,opacity:.37}))
+    this.dust=new T.Points(geometry(dust),new T.PointsMaterial({color:0xffed7e,map:glow,size:.14,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+    this.scene.add(this.rain,this.dust,this.rays,this.shine)
+    for(const obj of [this.rain,this.dust,this.foam])obj.traverse(o=>o.layers.set(1))
+    const wing=butterflyWing()
+    for(let i=0;i<12;i++){
+      const b=new T.Group()
+      for(const s of [-1,1]){
+        const m=new T.Mesh(wing,unlit)
+        m.scale.x=s
+        b.add(m)
+      }
+      b.position.set(i===0?-1.6:rnd()*13-4,1,i===0?-.94:rnd()*18-10)
+      b.traverse(o=>o.layers.set(1))
+      this.scene.add(b)
+      this.butterflies.push(b)
+    }
+  }
+  configure(data:Save,renderer:T.WebGLRenderer){
+    const {time,weather,quality}=data, l=light[time]
+    this.night=time===3
+    this.rain.visible=this.raining=weather===2
+    this.fog.color.set(l.fog).lerp(new C(0xa8bec6),this.raining?.37:0)
+    this.fog.density=[.052,.098,.07][weather]
+    ;(this.scene.background as T.Color).set(l.sky)
+    this.sun.color.set(l.sun)
+    this.sun.position.set(l.x,l.y,8)
+    this.sun.intensity=l.power*[1,.75,.43][weather]
+    this.hemi.color.set(l.top)
+    this.hemi.groundColor.set(l.bottom)
+    this.hemi.intensity=l.ambient
+    this.river.emissiveIntensity=this.night?1:.36
+    this.dust.material.color.set(this.night?0x76ffef:0xffec86)
+    this.dust.material.size=this.night?.28:.125
+    this.rays.visible=this.shine.visible=!this.night&&weather!==2
+    this.shine.material.opacity=time===1?.27:.71
+    this.shine.material.color.set(l.sun)
+    this.rays.scale.x=time===2?-1:1
+    renderer.shadowMap.enabled=quality>0
+    renderer.shadowMap.type=quality===2?T.PCFSoftShadowMap:T.PCFShadowMap
+    const side=quality===2?2048:1024
+    if(this.sun.shadow.mapSize.x!==side){
+      this.sun.shadow.mapSize.setScalar(side)
+      this.sun.shadow.map?.dispose()
+      this.sun.shadow.map=null
+    }
+    this.sun.shadow.camera.layers.enable(1)
+    this.sun.shadow.autoUpdate=false
+    this.sun.shadow.needsUpdate=true
+  }
+  tick(dt:number,t:number,cam:T.Camera){
+    this.wind.value=sin(t*.36)*.42
+    this.foam.position.z=sin(t*.59)*.44
+    this.dust.position.set(sin(t*.53)*.46,sin(t)*.19,cos(t*.61)*.39)
+    this.dust.material.opacity=.84+.16*sin(t*2.1)
+    this.butterflies.forEach((b,i)=>{
+      b.rotation.y=t*.8+i
+      b.position.y=1.2+sin(t*1.47+i*15)*.35
+      b.children.forEach((c,j)=>{
+        c.rotation.z=(j?1:-1)*(.49+sin(t*19+i)*.78)
+        c.position.x=sin(t*.75+i)*.54
+      })
+    })
+    if(this.raining){
+      this.rain.position.set(cam.position.x,0,cam.position.z)
+      const pos=this.rain.geometry.getAttribute('position')
+      for(let i=0;i<pos.count;i+=2){
+        const h=(pos.getY(i)-dt*9+11)%11
+        pos.setY(i,h);pos.setY(i+1,h+.25)
+      }
+      pos.needsUpdate=true
+    }
+  }
+}
