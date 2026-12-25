@@ -1,3 +1,42 @@
+# 亚马逊丛林砍树 3D · 探险家与船长悬赏已完成
+
+## 当前总目标与验收标准
+保留轻点连砍、旧存档、相对部署和离线资源，增加第三人称探险家、船长订单、四件道具、篝火休憩与电影镜头。以中文字集零缺失、类型和构建通过、桌面与触屏 Chromium 主循环无报错为验收标准。
+
+## 本轮里程碑
+- [x] A. 探险家分节模型与动作、装备联动、V 和触摸切换、镜头避障。
+- [x] B. 河岸船长、悬赏模式与订单、道具兑换和四格快捷栏、存档结算。
+- [x] C. 围炉休憩和烤鱼、夜景水纹、电影开关与事件运镜、分层声音和低档降级。
+- [x] D. 本地字体重建、类型与构建、双端生产实玩、存档回归和离线包，记录实测边界。
+
+## 已完成改动清单
+- 已完整阅读原交接并核对项目结构、Game 更新循环、ForestCache、营地建造和钓鱼结算。开工时 git 工作区干净，原测试目录与字库仍在。下方归档仅记录旧版。
+- A. src/game/explorer.ts 的 Explorer 和 Chase 分节建模、装备复用、动作与跟随避障。src/game/{axe,data,game}.ts、src/camp/{camp,garden,fishing}.ts 和 src/ui/{icons,hud}.ts、src/ui/style.css 接入 V、屏幕按钮、手握鱼竿及营地动作。旧档默认第一人称。
+- B. src/game/voyage.ts 校验背包、轮换委托与进度，src/camp/captain.ts 创建船长与独木舟。src/game/{data,game,effects,flourish,explorer}.ts、src/camp/{camp,fishing}.ts、src/world/animals.ts、src/audio/forest.ts 接入旋风、鱼饵、磁吸、鸟群、烟花、真实渔获与倒树记账。src/ui/{hud,icons}.ts、src/ui/style.css、src/camp/camp.css 增加悬赏、补给兑换和快捷栏。
+- C. src/game/cinema.ts 的 Director 和 Lens 为建造、稀有鱼、金树和烟花提供运镜与景深光晕。src/camp/evening.ts 使用批量水圈、礁石、火星、烤架和夜空。src/camp/{camp,lodge,fishing,state}.ts、src/game/{cache,data,game}.ts、src/audio/forest.ts、src/ui/{hud.ts,style.css}、src/camp/camp.css 接入四个机位、临时夜景、烤鱼加成、柴火和宽银幕开关。
+- D. src/ui/jungle.woff2 从本地 Noto Sans SC 字库重建。src/camp/camp.css 调整竖屏最小宽度及横屏入口，src/camp/{camp,evening,lodge}.ts 修正船长及火堆取景和暖光，src/game/{game,cinema}.ts 处理烟花机位与镜头资源释放。新增 tests/adventure.cjs 生产预览回归。dist/、/mnt/data/amazon-forest.html、/mnt/data/amazon-pages.zip、/mnt/data/amazon-source.zip 为本版构建和交付物，另存本交接文件和六张实测截图。
+
+## 已运行验证与真实结果
+- A. npx tsc --noEmit 通过。/tmp/amazon-test 下 bash withdev actor.cjs 通过。开发版 Chromium 跳过绘制，验证 V 切换、第三人称点击木纹耐久 6 → 5 → 3、刷新保留与触屏尺寸切回。
+- B. 船长使用 Group 时 Explorer 构造参数过窄，修正后 npx tsc --noEmit 通过。/tmp/amazon-test 下 bash withdev voyage.cjs 开发版步进通过，7 树 101 原木，磁吸清账，悬赏领取和暂停恢复、木材兑换、烟花实例、挂饵刷新与稀有渔获通过。bash withdev layout.cjs 旧版主控件十组尺寸无越界，新增控件的复测见 D。
+- C. npx tsc --noEmit、git diff --check 通过。开发版 movie.cjs 首次在设置未打开时找电影开关失败，改用 L 后通过。跳过绘制，建一至四级、围炉四机位、烟花、烤鱼、时段还原、稀有鱼和黄金树镜头、额外原木计数已验证。
+- D. 最终 npx tsc --noEmit、npm run build、git diff --check 通过。Vite 7.3.8 打包 38 个模块，入口 281.24 kB，最大引擎分包 324.29 kB。dist/index.html 使用 ./assets/，vite.config.js、依赖清单和存档键未改。/tmp/amazon-test 下 env/bin/python font.py 只报告换行，font-final.py 检查 TS、CSS 与 HTML 共 34 份文件，570 个中文字符及相关标点，缺失 0。
+- D. /tmp/amazon-test 下 bash withdev layouts.cjs 首次查出 320 宽营地入口碰摇杆、横屏碰指引、切换至 768 宽时越界，修复后 320×568 至 1280×800 十组尺寸的主控件和面板均通过。项目根运行 node /tmp/amazon-test/orders.cjs，修正初次用已领奖余额测试余额不足的用例后，六类订单、重复领取、异常存档、支付不足和奖励保存通过。
+- D. /tmp/amazon-test 下 bash adventure desktop、bash adventure phone 调用仓库 tests/adventure.cjs。最终 Chromium 实测生产预览桌面 1120×700、模拟触屏 390×844，流畅画质，均 PASS。加载旧版二级营地，196 原木与 pending 4 补发成 200，切第三人称、宽银幕、精钢手斧首击 6 → 4、船长委托、图腾、号角、兑换、三级木屋、黄金鱼饵、稀有鱼、烤鱼、四机位、烟花及刷新均通过。桌面领奖后 332 原木，捕获巨骨舌鱼，手机 335 原木，捕获金龙鱼。两端均无页面异常、控制台错误或警告、失败和外部资源请求。原先截图取帧早，已改为等待三次实际提交。复测曾因随机掉落彩羽得到 3 !== 2，改在商店暂停时验证兑换扣除一羽。日志 /tmp/amazon-test/{finalstage,desk-final,phone-final}.log，截图 /mnt/data/{explorer,captain,fire}-{desktop,phone}.jpg。
+- D. node /tmp/amazon-test/offline.cjs 导出含本地引擎、字体、样式和许可的单文件。/tmp/amazon-test 下 LD_LIBRARY_PATH=deps/usr/lib/x86_64-linux-gnu node lens.cjs 通过，file:// 强制四逻辑核心条件的均衡档，真实 WebGL 绘制无缓存景深与夜景篝火，返回雨林关闭电影和第三人称后首击成功，未访问网络。截图由 shot-stats.py 核验像素对比度。源码和发布 ZIP 使用 Python zipfile 校验。
+
+## 下一步
+- 本轮 A 至 D 已完成，无未修复的自动测试失败。可直接用支持 WebGL 2 的浏览器打开 /mnt/data/amazon-forest.html，或从项目根运行 npm run dev。部署时解压 amazon-pages.zip，保持 index.html 与 assets 同级。
+- V 切换视角，L 切换宽银幕，Q 见船长，1 至 4 依次使用图腾、鱼饵、号角和烟花，加号兑换。初始每种 1 件。每轮二选一悬赏，切换模式暂停，达标找船长领奖。C 打开木屋，F 去抓鱼，三级木屋后 R 或栈桥附近 E 围炉。空格或点击切换机位，有养殖位时可看鱼塘。烤鱼用低价鱼，每条使接下来 5 棵树各多得 4 原木，最多叠至 30 棵。退出自动恢复原时段。
+- 如继续，优先用真实手机检查长时帧率、温升和外放，复核高画质运动镜头与更多养殖组合。不要重复实现已完成的功能。改文案后重新补字，改源码后重新构建并导出交付物。
+
+## 关键约束与已排雷结论
+- 保留 vite.config.js 的 base: './'、amazon-forest-save-1、未入账 pending 补发逻辑。号角提前结算时会把树或已生成的原木奖励归零，避免落地重复领取。站点与 file:// 存档独立。默认第一人称，电影关闭，事件慢镜随震动与慢镜开关，围炉临时启用夜景和遮幅。
+- 流畅画质或低核心环境跳过景深离屏目标，保留原有动态层与帧队列限制。验证环境为单核 SwiftShader，软件绘制可能落后输入。未实测物理手机帧率、长时显存或真人听感，截图采用 DOM、像素及构图核查。
+- /tmp/amazon-test 是本机验收环境，不是游戏依赖。也可在有 Playwright 的环境运行 npm run preview -- --port 4180 后用 node tests/adventure.cjs desktop 和 node tests/adventure.cjs phone，按需设置 CHROMIUM_PATH、NODE_PATH 和截图目录 SHOTS。以下为历史记录，交付与进度以上方为准。
+
+---
+
 # 亚马逊丛林砍树 3D · 河畔营地、抓鱼与养殖已完成
 
 ## 当前总目标与验收标准
@@ -33,7 +72,7 @@
 - 在 /tmp/amazon-test 执行 bash runprod camp-test.cjs phone 和 bash runprod camp-test.cjs desktop，Chromium 生产版 390×844 触屏模拟与 1120×700 桌面均 PASS。使用只有原存档字段的测试数据，135 原木、精钢手斧、已发现水豚和金刚鹦鹉。建第一级剩 127 原木，分别触屏和键盘抛竿、咬钩收竿，均抓到霓虹灯鱼 1 条。升级至铁叉，扩建第一栏，入住水豚，喂鱼后鱼篓归零、图鉴保留 1，抚摸，建二级，返回雨林并刷新。等级、装备、住户保留，计时产出后领取至少 4 原木、1 彩羽。无页面异常、控制台错误或警告、失败请求及运行时外部请求。日志 camp-phone.log、camp-desktop.log，截图 /mnt/data/house-{phone,desktop}.jpg 和 garden-{phone,desktop}.jpg。
 - 本轮测试未穷举满级工坊、全部稀有渔获、每个物种、夜间灯笼与鱼塘布置组合，也未对新单文件在 file:// 下单独重测。实测为生产站点的低画质路径。单核 SwiftShader 画面更新明显慢于输入，不能据此声称实体设备帧率或所有画质均流畅。
 
-## 下一步
+## 上轮下一步（归档）
 本轮功能、双端主循环及交付已完成，没有待修复的测试失败。会话到达安全交接点，不在这里启动新的改造。
 1. 若要继续验收，在 /wzw/kanshu 运行 npm run preview -- --port 4180，或用浏览器打开 /mnt/data/amazon-forest.html。先核对上述新文件与实际工作区。按 E 就近互动，C 进入木屋，F 前往码头，Esc 收起或返回雨林。新玩家砍倒首棵红木后等 8 原木入账可建栈桥。
 2. 下一次深化可优先覆盖三至八级木屋、四栏混养及夜间实机画质，复用 /tmp/amazon-test/camp-test.cjs 扩展验收。场景中点养殖园默认抚摸第一个住户，要单独选择其他伙伴请用照料面板。

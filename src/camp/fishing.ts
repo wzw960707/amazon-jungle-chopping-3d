@@ -2,6 +2,7 @@ import * as T from 'three'
 import {Batch,V,PI,TAU,sin,cos,unlit,polar} from '../world/geo'
 import type {World} from '../world/world'
 import type {ForestAudio} from '../audio/forest'
+import {record} from '../game/voyage'
 import {save,type Save} from '../game/data'
 import {chooseFish,fish} from './state'
 import {dynamic} from './lodge'
@@ -30,6 +31,7 @@ export function fishModel(id:number){
 }
 type Phase='ready'|'casting'|'wait'|'bite'|'caught'|'miss'
 export class Fishing{
+  onCatch=(_index:number)=>{}
   phase:Phase='ready'
   active=false
   elapsed=0
@@ -46,8 +48,13 @@ export class Fishing{
   private dummy=new T.Object3D()
   private spray=3
   private origin=new V(-3.49,1.27,2.96)
+  private grip=new V()
+  get raise(){
+    return this.phase==='caught'?1-smooth(this.elapsed,.5,1.5):this.phase==='casting'?1-smooth(this.elapsed,0,.56):0
+  }
+  get hand(){return this.grip}
   private tip=new V()
-  private hook=new V()
+  readonly hook=new V()
   constructor(private world:World,private data:Save,private audio:ForestAudio){
     const scene=world.scene
     for(let i=0;i<fish.length;i++){
@@ -92,11 +99,17 @@ export class Fishing{
       this.set('caught')
       c.basket[this.index]++;c.caught[this.index]++
       this.spray=0
+      record(this.data.voyage,'fish',this.index)
       this.audio.splash(true);save(this.data)
+      this.onCatch(this.index)
     }else if(this.phase==='wait'){
       this.set('miss')
     }else{
-      this.index=chooseFish(c,this.world.weather.rain,this.world.night)
+      if(this.data.voyage.bait){
+        this.index=Math.random()<(this.world.night?.46:.31)?4:3
+        this.data.voyage.bait=false
+        save(this.data)
+      }else this.index=chooseFish(c,this.world.weather.rain,this.world.night)
       this.duration=(1.67+Math.random()*1.27)*(1-c.gear*.18)
       this.set('casting')
       this.audio.windup(false)
@@ -131,11 +144,11 @@ export class Fishing{
     this.drops.visible=this.active&&this.spray<.65
     if(!this.active)return
     const rod=this.rods[c.gear]
-    const raise=up?1-smooth(e,.5,1.5):p==='casting'?1-smooth(e,0,.56):0
+    const raise=this.raise
     const axis=new V(-.76,.21+.81*raise,-1.17+.78*raise).normalize()
-    rod.position.copy(this.origin)
+    rod.position.copy(this.data.third?this.grip:this.origin)
     rod.quaternion.setFromUnitVectors(new V(0,1,0),axis)
-    this.tip.copy(this.origin).addScaledVector(axis,1.93)
+    this.tip.copy(rod.position).addScaledVector(axis,1.93)
     const a=p==='casting'?smooth(e,0,.61):1
     this.hook.copy(this.tip).lerp(this.target,a)
     this.hook.y+=sin(a*PI)*1.59+(bite?-.11+.117*sin(t*28):.028*sin(t*4))

@@ -28,6 +28,7 @@ export interface CampData{
   slots:number
   residents:Resident[]
   fruit:number
+  meals:number
   feathers:number
 }
 export const now=()=>Math.floor(Date.now()/1000)
@@ -45,7 +46,7 @@ export function readCamp(value?:Partial<CampData>|null):CampData{
     if(!r||!Number.isInteger(r.kind)||r.kind<0||r.kind>=pets.length+fish.length)continue
     residents.push({kind:r.kind,last:count(r.last,t)||t,fed:count(r.fed,t+240),pet:count(r.pet,t+30)})
   }
-  return {level,slots,residents,gear:count(value?.gear,2),basket:list(value?.basket),caught:list(value?.caught),
+  return {level,slots,residents,meals:count(value?.meals,30),gear:count(value?.gear,2),basket:list(value?.basket),caught:list(value?.caught),
     fruit:value?count(value.fruit):3,feathers:count(value?.feathers)}
 }
 export function nextBuild(level:number){
@@ -54,7 +55,7 @@ export function nextBuild(level:number){
   return {name,benefit,wood:[8,16,28,46,62,80,105,135][level]??0,
     food:[0,0,1,2,2,3,3,4][level]??0,plume:Math.max(0,level-3)}
 }
-export const bonus=(c:CampData)=>Math.max(0,c.level-1)
+export const bonus=(c:CampData)=>Math.max(0,c.level-1)+(c.meals>0?4:0)
 export const basketSize=(c:CampData)=>c.basket.reduce((a,b)=>a+b,0)
 export function consume(c:CampData,n:number){
   for(let i=0;n&&i<c.basket.length;i++){

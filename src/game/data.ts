@@ -1,3 +1,4 @@
+import {readVoyage,type Voyage} from './voyage'
 import {readCamp,type CampData} from '../camp/state'
 export const species = [
   {name:'普通红木', hp:6, wood:8, r:0.64, h:8, bark:0x984b2a, crown:0x52ac36},
@@ -31,6 +32,7 @@ export const AUTO=5
 export const quality = ['流畅','均衡','高清']
 export const CUT = 1.26
 export interface Save {
+  voyage:Voyage
   camp:CampData
   wood: number
   pending: number
@@ -40,6 +42,8 @@ export interface Save {
   found: number[]
   owned: number[]
   axe: number
+  cinema: boolean
+  third: boolean
   fever: boolean
   sound: boolean
   ambient: boolean
@@ -52,7 +56,7 @@ export interface Save {
 }
 const key = 'amazon-forest-save-1'
 export function load(): Save {
-  const initial: Save = {camp:readCamp(),wood:0,pending:0,found:[],felled:0,critical:0,golden:0,owned:[0],axe:0,fever:false,sound:true,ambient:true,
+  const initial: Save = {voyage:readVoyage(),camp:readCamp(),wood:0,pending:0,found:[],felled:0,critical:0,golden:0,owned:[0],axe:0,cinema:false,third:false,fever:false,sound:true,ambient:true,
     shake:true,hints:true,time:0,weather:AUTO,flashes:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:innerWidth < 700 || navigator.hardwareConcurrency<=2 ? 1 : 2}
   try {
     const data = JSON.parse(localStorage.getItem(key) || '{}')
@@ -65,6 +69,8 @@ export function load(): Save {
       initial.wood+=data.pending
     if(Array.isArray(data.found))initial.found=[0,1,2,3,4,5,6].filter(i=>data.found.includes(i))
     initial.camp=readCamp(data.camp)
+    initial.voyage=readVoyage(data.voyage)
+    if(initial.voyage.mode)initial.fever=false
     if (Array.isArray(data.owned)) initial.owned=axes.map((_,i)=>i).filter(i=>!i || data.owned.includes(i))
     if (initial.owned.includes(data.axe)) initial.axe=data.axe
     for (const [k,choices] of [['time',times],['weather',weathers],['quality',quality]] as const)

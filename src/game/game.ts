@@ -10,8 +10,12 @@ import { axes, load, rankIndex, save } from './data'
 import { Animals } from '../world/animals'
 import { Aim } from './aim'
 import { AxeView } from './axe'
+import { Flourish } from './flourish'
+import { record, supplies } from './voyage'
 import { Effects } from './effects'
 import { ForestCache } from './cache'
+import { Director, Lens } from './cinema'
+import { Chase, Explorer } from './explorer'
 import { Input } from './input'
 
 const clamp=T.MathUtils.clamp
@@ -27,10 +31,19 @@ export class Game {
   camera=new T.PerspectiveCamera(innerWidth<innerHeight?69:62,1,.045,69)
   player=new V(0,0,innerWidth<innerHeight?4.05:3.55)
   audio=new ForestAudio(this.data)
+  show=new Flourish(this.world.scene,this.audio)
+  spin=0
+  horn=0
   animals=new Animals(this.world,this.data,this.audio)
+  director=new Director()
+  private lens?:Lens
+  private baseFov=this.camera.fov
   private slow=0
-  get cinematic(){return this.slow>0}
+  get cinematic(){return this.slow>0||this.director.slow}
+  get movie(){return this.data.cinema||this.camp.view==='fire'}
   hands=new AxeView()
+  explorer=new Explorer(this.world.scene)
+  private chase=new Chase()
   input:Input
   camp:Camp
   target?:Tree
@@ -74,7 +87,9 @@ export class Game {
     const canvas=this.renderer.domElement
     document.body.prepend(canvas)
     this.camera.layers.enable(1)
-    this.input=new Input(canvas,()=>this.audio.unlock(),k=>{if(!this.camp.key(k))this.onKey(k)})
+    this.input=new Input(canvas,()=>this.audio.unlock(),k=>{
+      if(k==='KeyV'||k==='KeyL'||/^Digit[1-4]$/.test(k)||!this.camp.key(k))this.onKey(k)
+    })
     this.camp=new Camp(this)
     document.body.classList.toggle('lite',!!this.cache)
     this.world.weather.onThunder=s=>this.audio.thunder(s)
@@ -94,6 +109,7 @@ export class Game {
     this.swing=-1
     this.target=this.lock=undefined
     this.struck=false
+    this.director.stop()
     this.slow=0
     this.hands.scene.visible=!active
     this.dirty=true
@@ -118,13 +134,20 @@ export class Game {
       this.density=Math.min(devicePixelRatio,[.72,1,1.55][this.quality])
       this.resize()
     }
-    const climate=[this.data.time,this.data.weather,this.data.quality].join()
+    if(!this.data.shake)this.director.stop()
+    if((!this.movie||!this.quality)&&this.lens){
+      this.lens.release()
+      this.lens=undefined
+    }
+    const time=this.camp.view==='fire'?3:this.data.time
+    const climate=[time,this.data.weather,this.data.quality].join()
     if(this.climate!==climate){
       this.dirty=true
       this.climate=climate
-      this.world.configure(this.data,this.renderer)
+      this.world.configure({...this.data,time},this.renderer)
     }
     this.hands.equip(this.data.axe)
+    this.explorer.equip(this.hands,this.data.axe)
     save(this.data)
   }
   pause(v:boolean){
@@ -257,35 +280,88 @@ export class Game {
     this.onEvent(this.critical?'critical':'hit',power)
     this.freeze=this.frenzy?.022:.046
     this.shake=this.critical?.054:this.frenzy?.042:.031
-    const chop=(t:Tree,power:number)=>{
-      const crit=t===tree&&this.critical
-      const spot=t.spot
-      t.damage(power,this.player,crit)
-      this.effects.hit(t,this.frenzy,crit,spot)
-      if(t.hp===0){
-        this.audio.crack()
-        this.data.felled++
-        t.reward=t.info.wood+bonus(this.data.camp)
-        this.data.camp.fruit=Math.min(9999,this.data.camp.fruit+1)
-        this.data.pending+=t.reward
-        if(t.gold){
-          this.data.golden++
-          this.onEvent('rare',t.reward)
-        }
-        const rank=rankIndex(this.data.felled)
-        if(rank!==rankIndex(this.data.felled-1))this.onEvent('rank',rank)
-        if(t===tree){
-          this.wait=this.frenzy?.48:1.14
-          this.target=this.auto=undefined
-          this.onEvent('fall',t.reward)
-        }
+    if(this.spin>0)this.sweep(tree)
+    else{
+      this.chop(tree,power,this.critical,true)
+      if(this.tool.splash>0)for(const t of this.world.trees){
+        if(t!==tree&&t.state==='alive'&&tree.pos.distanceTo(t.pos)<=this.tool.splash)this.chop(t,Math.ceil(this.tool.power/2))
       }
     }
-    chop(tree,power)
-    if(this.tool.splash>0)for(const t of this.world.trees){
-      if(t!==tree&&t.state==='alive'&&tree.pos.distanceTo(t.pos)<=this.tool.splash)chop(t,Math.ceil(this.tool.power/2))
-    }
     if(this.critical||!tree.hp||this.tool.splash)save(this.data)
+  }
+  private chop(t:Tree,power:number,crit=false,main=false){
+    const spot=t.spot
+    t.damage(power,this.player,crit)
+    this.effects.hit(t,this.frenzy,crit,spot)
+    if(t.hp===0){
+      this.audio.crack()
+      record(this.data.voyage,'tree',t.kind,t.gold)
+      this.data.felled++
+      t.reward=t.info.wood+bonus(this.data.camp)
+      if(this.data.camp.meals)this.data.camp.meals--
+      this.data.camp.fruit=Math.min(9999,this.data.camp.fruit+1)
+      this.data.pending+=t.reward
+      if(t.gold){
+        this.data.golden++
+        this.onEvent('rare',t.reward)
+      }
+      const rank=rankIndex(this.data.felled)
+      if(rank!==rankIndex(this.data.felled-1))this.onEvent('rank',rank)
+      if(main){
+        this.wait=this.frenzy?.48:1.14
+        this.target=this.auto=undefined
+        this.onEvent('fall',t.reward)
+      }
+    }
+  }
+  private sweep(main?:Tree){
+    let count=0
+    for(const tree of this.world.trees){
+      if(tree.state!=='alive'||tree.pos.distanceTo(this.player)-tree.r>this.tool.range*2)continue
+      this.chop(tree,tree.hp,tree===main&&this.critical,tree===(main??this.target))
+      count++
+    }
+    return count
+  }
+  use(i:number){
+    const v=this.data.voyage
+    if(this.paused||!supplies[i])return ''
+    if(!v.stock[i])return '道具用完了，去商店补给'
+    if(i===0&&this.camp.view)return '回到雨林后使用旋风图腾'
+    if(i===1&&v.bait)return '黄金鱼饵已挂好'
+    if(i===0&&this.spin>0||i===2&&this.horn>0||i===3&&this.show.firing)return '道具正在生效'
+    v.stock[i]--
+    let text=supplies[i].name
+    if(i===0){
+      this.spin=6
+      this.audio.fever()
+      text+=' · 横扫 '+this.sweep()+' 棵 · 持续 6 秒'
+    }else if(i===1){
+      v.bait=true
+      text+=' · 下次抛竿生效'
+      this.audio.confirm()
+    }else if(i===2){
+      this.horn=5
+      this.animals.summon()
+      // Falling rewards are already pending. Keep their visual logs but pay just once.
+      let n=this.effects.magnet()
+      for(const tree of this.world.trees)if(tree.state==='falling'){
+        n+=tree.reward
+        tree.reward=0
+      }
+      if(n)this.collect(n)
+      text+=' · 磁吸 5 秒'
+    }else{
+      if(this.data.shake&&!this.camp.fishing.active){
+        this.show.launch(new V(-5.36,2.47,2.01),new V(0,0,-1))
+        this.director.start('sky')
+      }else{
+        this.show.launch(this.camera.position,this.camera.getWorldDirection(this.delta))
+        this.show.center.y=this.camera.position.y+1.54
+      }
+    }
+    save(this.data)
+    return text
   }
   private collect=(value:number)=>{
     this.data.pending-=value
@@ -296,6 +372,8 @@ export class Game {
   }
   private update(dt:number){
     this.time+=dt
+    this.spin=Math.max(0,this.spin-dt)
+    this.horn=Math.max(0,this.horn-dt)
     this.idle+=dt
     if(this.frenzy){
       this.feverTime=Math.max(0,this.feverTime-dt)
@@ -332,11 +410,18 @@ export class Game {
       if(tree.tick(dt)){
         this.animals.disturb(tree,this.time,true)
         this.effects.land(tree)
+        if(this.horn>0){
+          const n=this.effects.magnet()
+          if(n)this.collect(n)
+        }
         this.audio.crash()
         this.shake=.093
       }
       const beat=(.69+tree.h*.043)*.83
-      if(epic&&tree.state==='falling'&&before<beat&&tree.timer>=beat&&this.data.shake)this.slow=.63
+      if(tree.gold&&tree.state==='falling'&&before<.46&&tree.timer>=.46&&this.data.shake&&!this.camp.view){
+        this.director.start('gold',tree)
+      }
+      if(!this.camp.view&&epic&&tree.state==='falling'&&before<beat&&tree.timer>=beat&&this.data.shake)this.slow=.63
       if(tree.state==='falling'||tree.state==='growing'||(tree.state==='stump'&&tree.timer<.5))changing=true
     }
     if((changing&&!this.cache&&this.time-this.shadowFrame>.075)||(this.activeShadow&&!changing)){
@@ -356,13 +441,32 @@ export class Game {
     this.camera.rotation.set(this.pitch-this.glanceY+cos(this.time*72)*tremor*.23,
       -this.yaw-this.glanceX+sin(this.time*88)*tremor*.16,sin(this.time*97)*tremor*.2+bob*.009,'YXZ')
     const fov=62+this.input.zoom-(this.cinematic?5:0)+(this.frenzy?5:0)+(innerWidth<innerHeight?7:0)
-    if(this.camp.view)this.camp.camera()
-    else this.camera.fov+=(fov-this.camera.fov)*Math.min(1,dt*9)
+    const actor=this.explorer
+    if(this.camp.view){
+      this.camp.camera()
+      this.camp.pose(actor,this.time)
+    }else{
+      this.baseFov+=(fov-this.baseFov)*Math.min(1,dt*9)
+      this.camera.fov=this.baseFov
+      actor.root.visible=this.data.third&&this.chase.follow(this.camera,this.player,this.yaw,this.world.trees,dt)
+      if(actor.root.visible){
+        actor.root.position.copy(this.player)
+        actor.root.rotation.y=-this.yaw
+        actor.pose(this.time,'trail',Math.max(0,this.swing),speed,this.step,this.hands.activeSide)
+      }
+    }
+    this.hands.scene.visible=!this.camp.view&&!actor.root.visible&&!this.director.active
+    this.director.focus=this.camp.view?this.camp.focusDistance:
+      this.target?Math.max(1,this.camera.position.distanceTo(this.target.pos)-this.target.r):5
+    this.director.frame(this.camera,this.time,this.movie&&this.data.shake,this.camp.fishing.hook,
+      this.show.center,this.data.camp.level)
     this.camera.updateProjectionMatrix()
     this.camera.updateMatrixWorld()
     this.aim.update(this.target,this.player,this.camera,this.time)
     this.world.tick(dt,this.time,this.camera)
-    this.animals.tick(dt,this.time,this.camera)
+    this.animals.tick(dt,this.time,this.camera,this.horn,this.camp.view?this.explorer.root.position:this.player)
+    this.show.cut(this.player,this.aim.point,actor.root.visible&&this.lock&&!this.camp.view?this.swing:0)
+    this.show.tick(dt,this.time,this.player,this.spin,this.tool.range*2,!this.quality||!!this.cache)
     this.camp.tick(dt,this.time)
     this.hands.tick(this.time,Math.max(0,this.swing),bob,this.frenzy,this.struck?this.contact:this.aim.screen)
   }
@@ -380,9 +484,14 @@ export class Game {
     if(this.cache)this.cache.weather(this.world.weather.cover,this.world.weather.clear,this.world.weather.flash)
     if(this.cache)this.cache.draw(this.renderer,this.world.scene,this.camera,this.target,
       this.dirty,this.world.trees)
-    else this.renderer.render(this.world.scene,this.camera)
-    this.renderer.clearDepth()
-    this.renderer.render(this.hands.scene,this.hands.camera)
+    else if(this.movie&&this.quality){
+      this.lens??=new Lens()
+      this.lens.draw(this.renderer,this.world.scene,this.camera,this.director.focus)
+    }else this.renderer.render(this.world.scene,this.camera)
+    if(this.hands.scene.visible){
+      this.renderer.clearDepth()
+      this.renderer.render(this.hands.scene,this.hands.camera)
+    }
     this.fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
     gl.flush()
     this.dirty=false
@@ -391,13 +500,14 @@ export class Game {
     requestAnimationFrame(this.frame)
     let dt=this.last?Math.min((ms-this.last)/1000,.24):1/60
     this.last=ms
-    this.audio.tick(this.world.weather.rain,this.world.weather.wind)
+    this.audio.tick(this.world.weather.rain,this.world.weather.wind,this.camp.view==='fire')
     if(document.hidden)return
     if(!this.paused){
       while(dt>.00001){
         const step=Math.min(dt,1/60)
         this.slow=Math.max(0,this.slow-step)
-        this.update(this.cinematic?step*.48:step)
+        this.director.advance(step)
+        this.update(this.director.slow?step*.58:this.slow>0?step*.48:step)
         dt-=step
       }
     }

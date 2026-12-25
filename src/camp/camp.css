@@ -53,16 +53,31 @@
 }
 @media(max-width:560px){
  #ledger{width:auto;left:var(--edge);max-height:44%}
- #haven #visit{top:auto;bottom:calc(var(--pad-base) + 65px);left:50%;transform:translateX(-50%)}
+ #haven #visit{top:auto;bottom:calc(var(--pad-base) + 65px);left:50%;translate:-50% 0}
  #haven .primary{font-size:13px}
  #quick .primary{min-width:129px}
 }
 @media(max-height:520px){
  #ledger{width:274px;left:auto;max-height:calc(100% - 77px);padding:0 12px 12px}
- #haven #visit{top:auto;bottom:calc(var(--pad-base) + 46px);left:50%;transform:translateX(-50%)}
+ #haven #visit{bottom:auto;top:calc(var(--pad-top) + 88px);left:var(--edge);translate:0}
  .places{top:0}
  #haven .places button{padding:0 8px}
  #haven .places svg{display:none}
  #resources{font-size:11px;padding:6px}
  #campTip{top:23%}
 }
+#quick [data-do=bait]{color:#ffe28f;font-size:13px;min-height:33px;margin:0 0 7px}
+#tension{bottom:calc(162px + var(--space))}
+#ledger article{padding:1px 12px 11px;background:#f0fffd0b;border-radius:14px;margin-top:8px}
+#ledger article p{margin:5px 0 9px}
+@media(max-width:970px){#haven .places button{font-size:13px;padding:0 10px}.places svg{display:none}}
+@media(max-width:410px){#haven .places button{padding:0 8px}}
+#quick [data-do=camera]{min-height:33px;font-size:13px;margin-right:6px;color:#a4ffec}
+#retreat:has([data-do=cook]) #quick .primary{min-width:98px}
+@media(max-width:1150px){#haven .places button{padding:0 10px}#haven .places svg{display:none}}
+@media(max-width:870px){#haven .places button{padding:0 7px}}
+@media(max-width:375px){#quick button{padding:0 9px}#haven .places button{padding:0 6px}}
+@media(max-height:540px){#resources{max-width:28vw}#haven .places button{min-height:32px;font-size:12px;padding:0 6px}#quick small{padding:6px 11px;margin-bottom:6px}#quick button{min-height:34px}}
+
+@media(max-width:340px){#haven #visit{padding:0 6px;gap:3px}#haven #visit svg{display:none}}
+@media(max-height:540px){#app #wild,#app:has(#guide:not(:empty)) #wild{top:calc(var(--pad-top) + 128px);left:var(--edge)}}

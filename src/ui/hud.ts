@@ -1,18 +1,20 @@
-import {bonus} from '../camp/state'
+import {exchange,orderInfo,ready,supplies} from '../game/voyage'
+import {basketSize,bonus} from '../camp/state'
 import { fieldGuide } from '../world/animals'
 import { axes, quality, ranks, rankIndex, save, times, weathers } from '../game/data'
 import type { Game } from '../game/game'
-import { icon, logIcon, toolIcon, type Icon } from './icons'
+import { charm, icon, logIcon, toolIcon, type Icon } from './icons'
 import './style.css'
 
 const $=(id:string)=>document.getElementById(id)!
 const timeIcons:Icon[]=['sunrise','sun','sunset','moon']
 const weatherIcons:Icon[]=['sun','mist','rain','storm','rainbow','cycle']
-type Panel='shop'|'settings'|'help'|'climate'|''
-type Flag='sound'|'ambient'|'shake'|'hints'|'flashes'
+type Panel='supplies'|'shop'|'settings'|'help'|'climate'|''
+type Flag='cinema'|'third'|'sound'|'ambient'|'shake'|'hints'|'flashes'
 export class Hud{
   private panel:Panel=''
   private noticeTimer=0
+  private inventory=''
   private lastTarget=''
   private lastWood=-1
   private lastCombo=''
@@ -27,13 +29,18 @@ export class Hud{
         <div id="modes" class="glass">
           <button data-action="zen" id="zen">${icon('lotus')}禅意模式</button>
           <button data-action="frenzy" id="frenzy">${icon('fire')}连击狂热</button>
+          <button data-action="captain" id="bounty">${icon('leaf')}丛林悬赏</button>
         </div>
         <nav>
+          <button class="glass circle" id="view" data-action="third" aria-label="切换视角" title="切换视角 (V)">${icon('view')}</button>
           <button data-action="climate" class="glass" id="sky"></button>
           <button class="glass circle" id="speaker" data-action="sound"></button>
           <button class="glass circle" aria-label="设置" data-action="settings">${icon('settings')}</button>
         </nav>
       </header>
+      <button data-action="captain" id="order" class="glass" hidden></button>
+      <div id="pouch" class="glass">${supplies.map((s,i)=>`<button data-action="use-${i}" aria-label="${s.name}" title="${i+1} · ${s.name}　${s.tip}"><em>${i+1}</em>${charm(i)}<b></b></button>`).join('')}
+        <button data-action="supplies" aria-label="兑换道具" title="兑换道具">+</button></div>
       <div id="meter" class="glass"><b id="combo"></b><div><i id="heat"></i></div></div>
       <div id="tree" class="glass"></div>
       <div id="sight"><span></span><svg class="knot" viewBox="0 0 64 64" fill="none">
@@ -74,6 +81,9 @@ export class Hud{
     })
     game.onFrame=()=>this.update()
     game.onKey=key=>{
+      if(!game.paused&&/^Digit[1-4]$/.test(key))this.action('use-'+(Number(key[5])-1))
+      if(key==='KeyL')this.action('cinema')
+      if(key==='KeyV')this.action('third')
       if(key==='Escape')this.open('')
       if(key==='KeyB')this.open(this.panel==='shop'?'':'shop')
       if(key==='KeyH')this.open(this.panel==='help'?'':'help')
@@ -91,7 +101,7 @@ export class Hud{
         {opacity:1,offset:.8},{opacity:0}],2350).onfinish=show
     }
     game.animals.onFind=(id,bonus)=>{
-      if(bonus)queue.unshift('幸运彩羽　+3 原木')
+      if(bonus)queue.unshift('幸运彩羽 +1　原木 +3')
       else queue.push('生态发现　'+fieldGuide[id][0])
       if(!busy)show()
     }
@@ -158,6 +168,30 @@ export class Hud{
   }
   private update(){
     const g=this.game,d=g.data,t=g.target
+    document.body.classList.toggle('wide',g.movie)
+    document.body.classList.toggle('sequence',g.director.active)
+    const v=d.voyage
+    const inventory=[...v.stock,v.mode,v.round,v.order,v.progress,d.fever,Math.ceil(g.horn),Math.ceil(g.spin),v.bait,g.show.firing].join()
+    if(this.inventory!==inventory){
+      this.inventory=inventory
+      $('zen').setAttribute('aria-pressed',String(!d.fever&&!v.mode))
+      $('frenzy').setAttribute('aria-pressed',String(d.fever))
+      $('bounty').setAttribute('aria-pressed',String(v.mode))
+      $('meter').hidden=!d.fever
+      const order=$('order')
+      order.hidden=!v.mode
+      if(v.mode){
+        const o=orderInfo(v.order)
+        order.textContent=ready(v)?'悬赏完成 · 找船长领奖':o.label+'　'+v.progress+' / '+o.goal
+        order.classList.toggle('complete',ready(v))
+      }
+      const active=[Math.ceil(g.spin),Number(v.bait),Math.ceil(g.horn),Number(g.show.firing)]
+      $('pouch').querySelectorAll('b').forEach((badge,i)=>{
+        badge.textContent=active[i]?(i%2?'✓':active[i]+'s'):String(v.stock[i])
+        badge.parentElement!.classList.toggle('used',!!active[i])
+        badge.parentElement!.classList.toggle('empty',!active[i]&&!v.stock[i])
+      })
+    }
     if(d.wood!==this.lastWood){
       this.lastWood=d.wood
       this.refreshShop=true
@@ -187,7 +221,7 @@ export class Hud{
       const room=Math.min(112,innerWidth*.29)
       $('tree').style.left=Math.max(room,Math.min(innerWidth-room,aim.center))+'px'
     }
-    const k=t?t.info.name+d.camp.level:''
+    const k=t?t.info.name+bonus(d.camp):''
     if(this.lastTarget!==k){
       this.lastTarget=k
       $('tree').classList.toggle('gold',!!t?.gold)
@@ -225,8 +259,7 @@ export class Hud{
   private sync(){
     const {data:d,tool}=this.game
     this.refreshShop=true
-    $('zen').setAttribute('aria-pressed',String(!d.fever))
-    $('frenzy').setAttribute('aria-pressed',String(d.fever))
+    $('view').setAttribute('aria-pressed',String(d.third))
     $('speaker').innerHTML=icon(d.sound?'sound':'muted')
     $('speaker').title=(d.sound?'静音':'开启声音')+' (M)'
     $('speaker').setAttribute('aria-label',d.sound?'静音':'开启声音')
@@ -243,10 +276,34 @@ export class Hud{
     const value=Number(arg)
     switch(key){
       case 'close':this.open('');return
-      case 'shop':case 'help':case 'climate':case 'settings':this.open(key);return
+      case 'captain':g.camp.open('captain');return
+      case 'use':{
+        if(g.paused)return
+        if(!d.voyage.stock[value]&&!g.camp.view){this.open('supplies');return}
+        const text=g.use(value)
+        if(g.camp.view)g.camp.note(text)
+        else this.notice(text)
+        return
+      }
+      case 'exchange':{
+        const text=exchange(d,value,action.split('-')[2])
+        if(text.startsWith('已兑换'))g.audio.pickup()
+        this.notice(text)
+        break
+      }
+      case 'supplies':case 'shop':case 'help':case 'climate':case 'settings':this.open(key);return
       case 'zen':case 'frenzy':
+        d.voyage.mode=false
         d.fever=key==='frenzy'
         this.notice(d.fever?'连续命中 8 次，触发双倍挥速':'禅意模式  ·  自在挥斧')
+        break
+      case 'cinema':
+        d.cinema=!d.cinema
+        this.notice(d.cinema?'宽银幕电影已开启':'已关闭宽银幕电影')
+        break
+      case 'third':
+        d.third=!d.third
+        this.notice(d.third?'第三人称 · 跟随探险家':'第一人称 · 沉浸视角')
         break
       case 'sound':case 'ambient':case 'shake':case 'hints':case 'flashes':
         d[key]=!d[key]
@@ -276,7 +333,7 @@ export class Hud{
     this.panel=panel
     this.game.pause(!!panel)
     $('overlay').hidden=!panel
-    for(const element of document.querySelectorAll<HTMLElement>('header,footer,#strike,#stick'))element.inert=!!panel
+    for(const element of document.querySelectorAll<HTMLElement>('header,footer,#strike,#stick,#pouch,#order'))element.inert=!!panel
     if(panel){
       this.renderPanel()
       $('drawer').querySelector('button')?.focus({preventScroll:true})
@@ -289,7 +346,7 @@ export class Hud{
   private renderPanel(){
     const d=this.game.data,p=this.panel
     if(!p)return
-    const title={shop:'工具商店',climate:'雨林环境',settings:'游戏设置',help:'操作指引'}[p]
+    const title={supplies:'道具补给',shop:'工具商店',climate:'雨林环境',settings:'游戏设置',help:'操作指引'}[p]
     let content=''
     const climate=this.options('时段','time',times,timeIcons)+this.options('天气','weather',weathers,weatherIcons)
     if(p==='climate')content=climate+
@@ -298,13 +355,22 @@ export class Hud{
       fieldGuide.map(([name,tip],i)=>'<div class="'+(d.found.includes(i)?'found':'')+'"><b>'+name+'</b><small>'+tip+'</small></div>').join('')+'</div>'
     if(p==='settings'){
       const toggle=(text:string,key:Flag)=>`<button class="line" data-action="${key}" role="switch" aria-checked="${d[key]}">${text}<i></i></button>`
-      content=this.options('画质','quality',quality)+climate+'<h3>声音与操作</h3>'+
+      content=toggle('第三人称视角 · V','third')+toggle('宽银幕电影 · L','cinema')+this.options('画质','quality',quality)+climate+'<h3>声音与操作</h3>'+
         toggle('全部声音','sound')+toggle('雨林环境音','ambient')+toggle('震动与慢镜','shake')+toggle('闪电亮光','flashes')+toggle('操作提示','hints')+
         '<button data-action="help" class="line">操作指引 '+icon('help')+'</button>'
     }
+    if(p==='supplies'){
+      content='<button class="line" data-action="shop">工具商店 '+icon('shop')+'</button>'+
+        '<p>'+d.wood+' 原木　'+d.camp.feathers+' 彩羽　'+basketSize(d.camp)+' 条鱼</p>'+
+        supplies.map((s,i)=>{
+          const buy=(type:string,label:string)=>'<button data-action="exchange-'+i+'-'+type+'">'+label+'</button>'
+          return '<div class="supply"><b>'+charm(i)+s.name+' × '+d.voyage.stock[i]+'</b><p>'+s.tip+'</p><div>'+
+            buy('wood',s.cost+' 原木')+buy('plume',s.feathers+' 彩羽')+(i===1?buy('fish','1 条鱼'):'')+'</div></div>'
+        }).join('')+'<p>任选一种材料兑换。鱼篓优先使用低价鱼。回到雨林点击道具图标或按数字键使用。</p>'
+    }
     if(p==='shop'){
       const i=rankIndex(d.felled),next=ranks[i+1]
-      content=`<div class="rank"><b>${icon('leaf')}${ranks[i].name}</b>
+      content=`<button class="line refill" data-action="supplies">${charm(0)}道具补给 · 兑换消耗品 ›</button><div class="rank"><b>${icon('leaf')}${ranks[i].name}</b>
         <span>${next?'再砍 '+(next.count-d.felled)+' 棵升级':'最高称号'}</span>
         <div class="progress"><i style="width:${next?(d.felled-ranks[i].count)/(next.count-ranks[i].count)*100:100}%"></i></div>
         <small>累计暴击 ${d.critical} 次　黄金古树 ${d.golden} 棵</small></div><div class="balance">${logIcon} ${d.wood} 原木 <span>已砍伐 ${d.felled} 棵</span></div><div class="inventory">`+
@@ -323,9 +389,12 @@ export class Hud{
        <p>第一斧会露出金色木纹。点中木纹，或等光圈收拢发亮时挥斧，伤害翻倍。按住连砍也能触发暴击。寻找金色树干的黄金古树，可获得 42 原木。</p>
        <h3>雨林图鉴</h3><p>在右上角雨林环境中查看已发现的动物。惊起鸟群有机会掉落幸运彩羽，自动拾取可得 3 原木。</p>
        <h3>河畔营地</h3><p>按 E 与附近场地互动，C 打开木屋，F 前往码头。建好栈桥后点击水面或按空格抛竿，在咬钩时收竿。渔获可售出、放养、喂食或建造。收起面板后点击伙伴可抚摸。</p>
+       <h3>围炉休憩</h3><p>木屋升到三级，靠近栈桥按 E 或在营地选择篝火。烤鱼后每棵树多得 4 原木，持续 5 棵。休憩期间可切换机位，离开时恢复原时段。</p>
        <h3>探索雨林</h3>
-       <p>W A S D 或方向键移动。移动鼠标微调视角，拖动转身，滚轮缩放。触屏可用左侧摇杆移动，滑动转身。</p>
-       <h3>两种玩法</h3>
+       <p>按 V 切换第一或第三人称。按 L 开关宽银幕电影，设置中可关闭震动与慢镜。W A S D 或方向键移动。移动鼠标微调视角，拖动转身，滚轮缩放。触屏可用左侧摇杆移动，滑动转身。</p>
+       <h3>丛林悬赏与道具</h3>
+       <p>按 Q 找船长选择委托，达标后找他领奖。切换模式时保留本单进度。数字键 1 至 4 依次使用旋风图腾、黄金鱼饵、森林号角和星夜烟花。点击加号可兑换道具。</p>
+       <h3>自由砍伐</h3>
        <p>禅意模式可自由砍伐。连击狂热模式下，3 秒内再次命中可保持连击。蓄满能量后，挥速翻倍，持续 6 秒。</p>
        <h3>快捷键</h3><p>B 工具商店　M 静音　H 帮助　Esc 关闭面板</p>
        <button class="done" data-action="close">继续砍伐</button>`

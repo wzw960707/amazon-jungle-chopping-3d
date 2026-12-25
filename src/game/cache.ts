@@ -35,7 +35,7 @@ export class ForestCache{
   draw(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,tree:Tree|undefined,dirty:boolean,trees:Tree[]){
     const {position:p,rotation:r}=camera
     const {width,height}=renderer.domElement
-    const key=[p.x.toFixed(2),p.z.toFixed(2),Math.round(r.y*20),Math.round(r.x*20),width,height,Math.round(camera.fov)].join()
+    const key=[p.x.toFixed(2),p.z.toFixed(2),Math.round(p.y*9),Math.round(r.y*20),Math.round(r.x*20),width,height,Math.round(camera.fov)].join()
     // Only the cut changes on a standing tree. The crown joins the
     // dynamic layer for the fall and regrowth, saving thousands of triangles.
     if(tree!==this.lock){

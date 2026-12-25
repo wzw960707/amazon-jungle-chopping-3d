@@ -235,13 +235,22 @@ export class Animals{
       this.fly(b,t,true)
     })
   }
+  summon(){
+    if(this.prize.visible)this.collectPrize()
+    this.audio.horn()
+  }
+  private collectPrize(){
+    this.prize.visible=false;this.data.pending-=3;this.data.wood+=3
+    this.data.camp.feathers++
+    save(this.data);this.audio.pickup();this.onFind(0,true)
+  }
   private visible(o:T.Object3D,cam:T.Camera){
     const p=this.probe.copy(o.position)
     if(!o.visible||p.distanceToSquared(cam.position)>65)return false
     p.project(cam)
     return Math.abs(p.x)<.94&&Math.abs(p.y)<.85&&p.z<1&&p.z>0
   }
-  tick(dt:number,t:number,cam:T.Camera){
+  tick(dt:number,t:number,cam:T.Camera,horn=0,center=cam.position){
     const {weather:w,trees,butterflies,time,night}=this.world
     const low=this.data.quality===0||navigator.hardwareConcurrency<=2
     const scan=(this.scan-=dt)<=0
@@ -249,7 +258,19 @@ export class Animals{
     this.scatter=Math.max(0,this.scatter-dt*.62)
     this.birds.forEach((b,i)=>{
       const o=b.root
-      o.visible=!low||i<2
+      o.visible=!low||i<(horn?3:2)
+      if(horn>0&&o.visible){
+        const a=t*2.32+i*TAU/(low?3:5)
+        o.position.copy(center)
+        o.position.x+=2.34*cos(a)
+        o.position.z+=2.34*sin(a)
+        o.position.y+=2.03+.41*sin(t*4+i)
+        o.rotation.set(.27,-a-PI/2,.13)
+        b.wings.forEach((wing,k)=>wing.rotation.set((k?1:-1)*sin(t*18+i),0,0))
+        b.from.copy(o.position);b.u=0;b.next=t+9
+        if(scan&&this.visible(o,cam))this.discover(i%2)
+        return
+      }
       if(!o.visible)return
       if(b.u>=1&&(t>b.next||this.trees[b.index].state!=='alive'))this.fly(b,t,false)
       b.u=Math.min(1,b.u+dt/b.duration)
@@ -283,10 +304,7 @@ export class Animals{
       this.prize.position.y-=Math.min(1.19,this.fall*1.3)*(1-f)
       this.prize.scale.setScalar(1-f)
       this.prize.rotation.set(0,t*5,.38*sin(t*6))
-      if(f>=1){
-        this.prize.visible=false;this.data.pending-=3;this.data.wood+=3
-        save(this.data);this.audio.pickup();this.onFind(0,true)
-      }
+      if(f>=1||horn>0)this.collectPrize()
     }
     const dusk=time>=2
     butterflies.forEach((b,i)=>{

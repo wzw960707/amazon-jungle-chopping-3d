@@ -1,4 +1,5 @@
 const shapes={
+  view:'<path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M7 17q5-8 10 0"/><circle cx="12" cy="9" r="3"/>',
   storm:'<path d="M6 15A5 5 0 0 1 6 5a6 6 0 0 1 11 2 4 4 0 1 1 1 8M13 10l-4 6h5l-4 6"/>',
   rainbow:'<path d="M2 18a10 10 0 1 1 20 0M5 18a7 7 0 1 1 14 0M8 18a4 4 0 1 1 8 0"/>',
   cycle:'<path d="M3 11a9 9 0 0 1 16-5l2 3M16 9h5V4M21 13a9 9 0 0 1-16 5l-2-3M8 15H3v5"/>',
@@ -47,4 +48,14 @@ export function toolIcon(id:number){
     `<path d="M25 46 21 8 36 0l4 39Z" fill="${col}" stroke="${id===4?'#fff288':'#7affff'}" stroke-width="4"/><path d="M21 43h23" stroke="#624325" stroke-width="5"/>`
   const one='<g transform="rotate(38 32 32)">'+handle+blade+'</g>'
   return '<svg class="tool" viewBox="0 0 64 64" aria-hidden="true">'+(id===3?'<g transform="translate(64 0) scale(-1 1)">'+one+'</g>':'')+one+'</svg>'
+}
+
+const charms=[
+  '<path d="M4 7q10-6 16 1t-15 3q13-5 14 1t-12 3q7-2 9 1t-6 3" stroke="#66faec"/><path d="m6 5 4 1-1 3m7 9-2 3"/>',
+  '<path d="M12 3v13q0 6 5 5t3-8l-2 3"/><path d="M12 6Q3 7 5 13t7 3q7-4 0-10" fill="#ef9124"/><path d="m6 10 8 2" stroke="white"/>',
+  '<path d="M4 18q11 3 12-15l6 4Q19 24 4 20Z" fill="#c86736"/><path d="m14 4 8 4m-10 7 4 4M6 5l3 4m-7 0 4 2"/>',
+  '<path d="M11 22q2-8 6-10M10 22Q8 16 5 15" stroke="#fe8148"/><path d="M12 2v3M6 4l2 2m8 0 2-2M4 9h3m10 0h3M12 8v3M2 12v2m19-1v2m-2 4h2" stroke="#ffe9a2"/><path d="m9 9 3-3 3 3-3 3Z" fill="#ff699a" stroke="#ff92af"/>'
+]
+export function charm(i:number){
+  return '<svg viewBox="0 0 24 24" class="charm" fill="none" stroke="#ffd465" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+charms[i]+'</svg>'
 }

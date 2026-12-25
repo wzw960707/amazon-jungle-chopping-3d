@@ -11,6 +11,7 @@ export class ForestAudio {
   private nextBird=0
   private nextBug=0
   private nextWind=0
+  private nextEmber=0
   private nextPickup=0
   private step=0
   private nextCrack=0
@@ -152,6 +153,22 @@ export class ForestAudio {
     this.sweep(hz*2.02,hz*2,.035,.15,delay,false,-pan)
     this.burst(2180,640,.105,.068,2,delay)
   }
+  horn(){
+    if(!this.ctx||!this.settings.sound)return
+    for(const hz of [154,308,460])this.sweep(hz*.86,hz,.11,.94)
+    this.burst(510,1540,.2,.82,.8,0,.23)
+    this.chirp(0)
+  }
+  launch(){
+    if(!this.ctx||!this.settings.sound)return
+    for(let i=0;i<3;i++)this.burst(310,3400,.21,.61,3,i*.51,.24,(i-1)*.54)
+  }
+  bloom(pan:number){
+    if(!this.ctx||!this.settings.sound)return
+    this.sweep(149,33,.45,.75,0,false,pan)
+    this.burst(950,80,.82,.81,.8,0,.007,pan)
+    for(let j=0;j<9;j++)this.burst(5500,1300,.19,.086,1.6,.13+Math.random()*.56,.002,pan+Math.sin(j)*.36)
+  }
   hammer(){
     if(!this.ctx||!this.settings.sound)return
     for(let i=0;i<4;i++){
@@ -183,9 +200,20 @@ export class ForestAudio {
       this.burst(165-i*13,42,(1-i*.12)*strength*1.25,2.4,1.3,dt,.17+.08*i,-.5+i*.21,true)
     }
   }
-  tick(rain:number,wind:number){
+  sizzle(){
+    if(!this.ctx||!this.settings.sound)return
+    this.burst(4600,1100,.24,1.47,.92,0,.12)
+    for(let i=0;i<9;i++)this.burst(6100,1500,.23,.087,1.15,.14*i)
+  }
+  tick(rain:number,wind:number,fireside=false){
     if(!this.ctx||!this.settings.sound||!this.settings.ambient)return
-    const t=this.ctx.currentTime,night=this.settings.time===3
+    const t=this.ctx.currentTime,night=fireside||this.settings.time===3
+    if(fireside&&t>this.nextEmber){
+      this.nextEmber=t+.092+Math.random()*.26
+      const pan=Math.random()*.5-.25
+      this.burst(385,145,.29,.52,.73,0,.041,pan,true)
+      this.burst(1900+Math.random()*2600,521,.13+Math.random()*.27,.049+Math.random()*.079,2,.03,.001,pan,true)
+    }
     if(t>this.nextWind){
       this.nextWind=t+.21
       this.rain.gain.setTargetAtTime(.01+.19*rain,t,.24)

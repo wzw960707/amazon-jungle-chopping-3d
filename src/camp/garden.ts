@@ -84,6 +84,12 @@ export class Garden{
       this.models.get(entry.kind)!.visible=true
     }
   }
+  petTarget(v:T.Vector3){
+    const obj=this.models.get(this.chosen)
+    if(!obj?.visible||this.elapsed>1.45)return false
+    obj.getWorldPosition(v)
+    return true
+  }
   celebrate(kind:number){this.chosen=kind;this.elapsed=0}
   tick(dt:number,t:number){
     if(!this.root.visible)return

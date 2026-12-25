@@ -108,6 +108,7 @@ export class Lodge{
     const fire=new Batch()
     for(let i=0;i<6;i++)fire.rod(polar(i,.179),polar(i,.064,.28+.185*sin(i*7)),.094,.009,0xff5924,5,0xffef80)
     this.flame.add(fire.mesh(unlit,false));glowLight(this.flame,0,.14,0)
+    glowLight(this.flame,0,.39,0)
     this.flame.position.set(1.15,.69,1.21)
     r.add(this.flame)
     const loft=new Batch(),lit=new Batch()
@@ -166,6 +167,12 @@ export class Lodge{
     this.flame.visible=c.level>=3&&(this.step!==2||this.age>1)
     this.flame.scale.y=.98+.19*sin(t*14)+.12*cos(t*19)
     this.lamps.visible=c.level>=4&&night&&(this.step!==3||this.age>1)
+    if(this.lamps.visible)this.lamps.children.forEach((light,i)=>{
+      if(light instanceof T.Sprite){
+        light.material.opacity=.82+.12*sin(t*3+i)+.06*cos(t*7)
+        light.scale.setScalar(2.36+.15*cos(t*4.6+i))
+      }
+    })
     this.planks.forEach((m,i)=>{
       const u=(this.age-i*.089)/.62
       m.visible=u>=0&&u<=1

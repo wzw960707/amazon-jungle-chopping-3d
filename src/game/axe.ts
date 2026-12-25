@@ -116,6 +116,8 @@ export class AxeView{
       hand.visible=i===0||id===3
     })
   }
+  get weapon(){return this.hands[0].children[0]}
+  get activeSide(){return this.side}
   begin(){
     this.side=this.id===3?1-this.side:0
     this.coords=[]

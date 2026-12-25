@@ -75,6 +75,16 @@ export class Effects{
       if(tree.gold)this.glitter(p,105)
     }
   }
+  magnet(){
+    let total=0
+    for(const log of this.logs){
+      total+=log.value
+      log.value=0
+      log.from.copy(log.obj.position)
+      log.delay=0;log.t=0
+    }
+    return total
+  }
   land(tree:Tree){
     const at=(f:number)=>tree.pos.clone().addScaledVector(tree.direction,(tree.h-.7)*f)
     this.wave.position.copy(at(.45)).y=.04
@@ -94,7 +104,7 @@ export class Effects{
       this.scene.add(obj)
     }
     const n=tree.gold?14:Math.min(8,Math.floor(tree.h*.76),tree.info.wood)
-    const reward=tree.reward||tree.info.wood
+    const reward=tree.reward
     for(let i=0;i<n;i++){
       const obj=(tree.gold?this.goldLog:this.log).clone()
       const from=at(.12+.78*i/n),sign=i%2?1:-1
@@ -127,7 +137,7 @@ export class Effects{
       l.t+=dt
       const {obj,v,from}=l
       const f=T.MathUtils.smootherstep(l.t,l.delay,l.delay+.73)
-      if(f===1){collect(l.value);this.scene.remove(obj);return false}
+      if(f===1){if(l.value)collect(l.value);this.scene.remove(obj);return false}
       if(l.t<l.delay){
         v.y-=dt*15
         from.addScaledVector(v,dt)
