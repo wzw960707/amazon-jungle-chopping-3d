@@ -78,6 +78,13 @@ export class Sky {
     this.dome.renderOrder=-100
     this.probe.add(make(true))
   }
+  invalidate(){
+    // PMREM is a render target. Its old pixels cannot survive context loss.
+    this.map?.dispose()
+    this.generator?.dispose()
+    this.map=this.generator=undefined
+    this.last='invalid'
+  }
   // Update in weather bands, never per simulation step or for a lightning flash.
   reflect(renderer:T.WebGLRenderer,scene:T.Scene,quality:number,time:number){
     const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')

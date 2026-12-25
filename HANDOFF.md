@@ -1,3 +1,82 @@
+# 亚马逊丛林砍树 3D · 商用上线前终审
+
+## 当前总目标与验收标准
+用生产版真实 WebGL 操作打通六章和六大玩法，验证双端交互、画面与声音、长期挑战、存档和离线交付。以可重复的实测判断发布范围。
+
+## 最终商用验收结论
+**本地 Chromium 功能与交付验收通过，建议进入目标设备试发。全量商用发布暂未签核。** 本轮发现的可复现缺陷已修复并通过对应回归。没有发现仍会阻断六章主线、重复领奖或丢失已确认渔获的问题。缺少实体手机与独显的持续帧率、温升、耗电、真人听感和留存数据，现有证据无法证明全设备零卡顿或长期耐玩。没有向外部站点发布。
+
+| 维度 | 实测结论 | 证据与边界 |
+| --- | --- | --- |
+| 玩法 | 六项贯通。首树基础 8 原木可建栈桥，第一章奖励 16 可换钢斧。两次在出水时离开均能交付稀有鱼。 | 砍伐、金饵、悬赏、图腾、号角、烟花、放养、喂食、烤鱼、连续升级和混养均有实测。通关余额 581 原木、2 彩羽、鱼篓清空。这条路线后期受鱼量限制，未作用户群经济平衡试验。 |
+| 关卡 | 704×440 键鼠新档从首树连续完成六章并重载大师航程。390×844 触屏通过前三章。 | 桌面 46 棵树、18 条鱼、三单悬赏、29 轮产出、八级木屋、七种动物、全部树鱼种类。新档只指定流畅画质，实玩未跳过绘制、注入资源或改时钟。 |
+| 界面 | 开场、HUD、手册、商店、营地和设置在所测范围通过。 | 13 个实时视口检查雨林和钓位，另用生产 DOM、字体与 CSS 在两种指针配置各 26 个尺寸重排测量面板、悬赏、连击及侧向瞄准。字库检测缺失 0。 |
+| 操作 | 双端岸钓各三条，误触、超时、鱼篓暂停、长按与连点正常。两种人称各连伐三棵，耐久 6 → 5 → 3，pending 均归零。 | 码头张力、双指摇杆与环顾、绕障、视角回正和快捷键通过。桌面真实进入指针锁定，因无头浏览器会重置绝对鼠标坐标，用相对 mousemove 事件验证转向，再用 Esc 退出。 |
+| 视听 | 流畅、均衡、高清分项通过。恢复后仍可命中原树并降档，无旧上下文删除警告。 | 实测高清着色器含环境探针、IBL、植被、地表、水体和后处理。39 张截图通过原亮度与局部对比度门槛。恢复后的夜间雷暴画面中央接近纯黑的比例由 20.69% 降至 2.34%。音频分析器记录 Audio output peak 0.24347516894340515 muted peak 0。仅作 DOM、图像统计和音频信号核对，没有人工审美或听感签核。 |
+| 持续游玩与存档 | 图鉴 35 项、成就 12 枚、六种委托和不同支付条件通过。六条航线轮换 60 种主副目标搭配。 | 121 轮为规则推进与逐轮读档，非人工打完 121 轮。浏览器另测大师交付 80 原木得 100 声望和两份金饵，重载防重复领取。单住户离线最多累计 90 轮，跨页旧档写保护和存储受限提示通过。 |
+
+## 已完成改动清单
+- src/game/journal.ts 的 masterStage、claim、restoreStart、guidance 与 src/ui/book.ts 增加大师组合、远征进度、旧委托兼容、起始计数修复和满烤鱼指路。难度在第六阶封顶，声望可继续累计。
+- src/game/data.ts 的 load、save 与 src/world/animals.ts 保留存档键 amazon-forest-save-1 和 pending，补发待拾取彩羽，备份损坏原档，避免旧页面覆盖新进度。src/camp/state.ts 中 readCamp、petPartner 保存各伙伴冷却并过滤重复住户。
+- src/camp/fishing.ts 的 advance 在收线成功时一次性保存鱼篓、图鉴与委托。src/game/input.ts、src/camp/garden.ts 的 pick、src/camp/camp.ts 的 tap 按屏幕位置选择伙伴。Camp.updateBuildButton 显示施工等待并暂时禁用按钮，调整收线、饵料、烟花及混养产出提示。
+- src/ui/hud.ts、src/ui/journal.css、src/ui/feedback.ts 与 src/game/game.ts 调整资源栏、边缘瞄准、道具状态、滚动位置、存储警告与庆祝反馈优先级。src/ui/jungle.woff2 已按源码重建。
+- src/game/game.ts 的上下文事件处理与 draw、src/game/cache.ts 和 src/world/sky.ts 的 invalidate、src/world/materials.ts 的 releaseSurfaceTextures、src/world/world.ts 配合清理失效图形资源，重建反射和阴影。曝光随夜间云层和雷暴渐变，晴夜及白天基准维持不变。
+- 测试改动在 tests/expedition.cjs、tests/journal.cjs、tests/panels.cjs、tests/resilience.cjs。延续接手时工作区的其他未提交内容，未改依赖清单或 vite.config.js。
+
+## 已运行验证与真实结果
+- npx tsc --noEmit、npm run build、node tests/journal.cjs、git diff --check 通过。入口 index-DUNGQGa5.js 与 index-AN7iBKWV.css。工具 tools/font.py 和独立 cmap 核对 44 个源文件、787 个可打印字符，缺失 0。保持 base: './'，15 张 WebP、本地字体、程序化声效和 Three.js 本地打包。
+- Playwright + Chromium 158 的 16 组生产与离线用例最终均 PASS。监测到的最终流程无页面异常、控制台警告或错误、失败请求及运行时外部请求。按改动分批回归，完整六章通过后又修复上下文资源清理和阴云夜景。最后一次改动重跑 resilience、adventure phone、realism high、standalone、类型构建、规则和全部截图指标。
+- 初次中断日志含 Target page, context or browser has been closed，已重启重跑。首次四级后 AssertionError 显示等待文案为空，已修正庆祝卡遮挡。首次恢复报 WebGL: INVALID_OPERATION: delete: object does not belong to this context，已在上下文丢失时释放旧资源。初次截图检查因环境缺 numpy 改用独立测试依赖，继而发现 AssertionError: restored.jpg，已调曝光并按原阈值通过。早期布局失败、恢复警告和中断日志仅供追溯，以 final-results.txt 和每项最后一次结果为准。
+- 可用 /mnt/data/amazon-forest.html 离线游玩。/mnt/data/amazon-pages.zip 是相对路径站点包，/mnt/data/amazon-source.zip 含源码与测试，/mnt/data/amazon-validation.zip 含截图、日志、通关存档、脚本和 contrast.csv。站点和独立文件按浏览器来源分别保存。
+- 复跑可在项目根目录执行 npm run build 和 npm run preview -- --host 127.0.0.1 --port 4180 --strictPort。当前测试机用 source /tmp/qa-env 加载 Playwright、CHROMIUM_PATH 与 SHOTS。运行 node tests/expedition.cjs desktop full、node tests/expedition.cjs phone、node tests/journal.cjs、node tests/resilience.cjs、node tests/panels.cjs、node tests/layout.cjs、node tests/master.cjs、node tests/realism.cjs high。adventure.cjs 和 chop-fish.cjs 各跑 desktop、phone，后者另各追加 look 与 slide。导出使用 node tools/offline.cjs /mnt/data/amazon-forest.html，再用 node tests/offline.cjs /mnt/data/amazon-forest.html 验证。截图复查用安装了 numpy、scipy 和 Pillow 的 Python 执行 tools/contrast.py 并传入截图目录。
+
+## 下一步
+- [x] 代码审查、缺陷处理、生产构建、桌面六章与触屏回归、补字、独立文件和相对部署检查已完成。
+- [ ] 全量商用放行前，在拟支持的实体手机和独显设备上各连续游玩至少 30 分钟，记录帧时间分布、输入延迟、温升与内存，检查刘海安全区、扬声器与耳机。再以玩家实测确认第六章建材节奏、后期木材余量与大师重复游玩意愿。
+
+## 关键约束与已排雷结论
+当前测试机仅一个逻辑核，使用 SwiftShader 软件渲染。其大场景和高清转场有明显等待，不能据此推断真机帧率。触屏为 Chromium 模拟。画面恢复测试刻意丢失 WebGL 上下文。图像检查不等同于人工逐帧目视。以下内容为旧版本归档。
+
+---
+
+# 亚马逊丛林砍树 3D · 商用品质升级与本地验收已完成
+
+## 当前总目标与验收标准
+完成首树到大师航程的探索成长，接通伐木、垂钓、营地、伙伴、委托和道具，在桌面与手机模拟中验证真实 WebGL 交互、零页面异常与控制台错误、存档兼容、离线资源、字体覆盖和生产构建。
+
+## 历史版本的下一步（归档）
+- [x] 1. 完成资源循环、六章目标和解锁、五类图鉴、十二枚成就、大师航程、混养与离线产出规则。
+- [x] 2. 接入探索手册、目标跳转、资源提示和双端交互，保留自由砍树、岸钓和旧进度。
+- [x] 3. 加入开场、奖励飞入、强化与解锁反馈、鱼漂波纹、低档和减弱动效适配，补全本地字库。
+- [x] 4. 完成生产构建、双端实玩、三档画质分项回归、13 种尺寸布局和独立离线版验证。
+
+本轮没有未完成的自动验收项。可直接打开 /mnt/data/amazon-forest.html，或解压 /mnt/data/amazon-pages.zip 后将 index.html 与 assets 同级部署。点左上角指南针、营地探索按钮或按 G 打开手册。首树 8 原木可建栈桥，领第一章奖励后正好能换精钢手斧。更多设备验收可优先在实体手机上连续游玩 30 分钟，记录操作延迟、帧率、温升、耗电、内存和声音平衡。
+
+## 已完成改动清单
+- src/game/journal.ts 的 readJournal、totals、mission、claim、badges、guidance、baitCatch、production 与 harvest 管理六章和六种轮换大师挑战。每轮只计新增进度，交付原木后发道具与声望。旧档不虚构缺失的普通树种数据。
+- src/game/{data,game}.ts 接入存档、按种追踪、图鉴统计、主动道具使用记录和暴击加成。src/world/tree.ts 的 tick 在再生时保留各普通树种和黄金变种的机会。src/camp/{state,camp,fishing}.ts 接入建造缺料去向、挂机结算、混养、金饵、船长奖励、篝火、钓鱼暂停以及补给入口。
+- index.html、src/main.ts、src/ui/{book,feedback,hud,icons}.ts、src/ui/journal.css 提供启动画面、指南针、六章预览、35 项图鉴、12 枚成就、奖励飞入与庆祝、适配横竖屏和减弱动态效果。src/audio/forest.ts 增加 tap 和 reward 合成音效。src/world/{world,water}.ts 让浮漂和鱼跃扰动河面，流畅档关闭新增扰动。
+- tools/font.py 从本地 Noto Sans SC 可变字体生成、核查 src/ui/jungle.woff2。新增 tests/{journal,expedition,layout,master,offline}.cjs。沿用 tests/{adventure,chop-fish,realism}.cjs 校验旧档、不同输入和渲染。未改依赖清单、存档键、vite.config.js 或旧的消息文件。
+
+## 已运行验证与真实结果
+- npx tsc --noEmit、npm run build、git diff --check 均通过。Vite 7.3.8 最终入口 index-w31ikzpy.js 354.76 kB，样式 index-CUK0xw6n.css 44.22 kB。tools/font.py 与独立 cmap 扫描核对 44 份源码、770 个字符，其中中文与相关字符 667 个，缺失 0。字库 102592 字节。
+- node tests/journal.cjs 通过。覆盖 pending 补发、六章、金饵、混养、单住户 90 轮封顶、60 轮大师任务、余额不足、刷新和重复领取。该测试直接驱动规则，未把 60 轮计作真人游玩时长。
+- 生产预览 Playwright + Chromium 158，桌面 1120×700 和模拟触屏 390×844。tests/expedition.cjs desktop 和 phone 从新档实玩前三章，通过栈桥、领奖、升级、咬钩时打开手册再收线、两次渔获、委托、养殖、喂食、真实计时收取、重载和追踪发光铁木。逐组验证 6 树种、5 鱼类、7 动物、9 工具、8 建筑与 12 成就入口。
+- tests/adventure.cjs 两端通过。旧档 196+4 补发为 200，视角、电影、图腾、号角、船长委托、木材与彩羽及渔获兑换、三级木屋、金饵、稀有鱼、烤鱼、四机位、烟花、刷新均通过。
+- tests/chop-fish.cjs 两端通过。岸钓每端 3 条，误触与超时未重复发放，移动退出、按住与连点收线、鱼篓暂停正常。两端第一和第三人称各连续砍 3 棵，耐久 6 → 5 → 3，桌面原木 +58、+58，手机 +61、+55，四组 pending 归零。
+- tests/layout.cjs 测试 320×568 至 1280×800 共 13 种视口，雨林和钓鱼两组主要控件无越界或相交。已修复 812×620 道具栏压挥斧键、320×568 首树提示碰摇杆、568×320 侧移时章节卡碰树木耐久条。最后一处通过窄横屏耐久条居中解决。
+- tests/master.cjs 在均衡档、减弱动效、满级营地存档下交付 80 原木，增加 100 声望和 2 个金饵，刷新切换至月下鱼市，不能重复领奖。tests/realism.cjs high 在高清实测光照与后处理着色器、旧档补发、仰视回转、砍伐收木、码头抛竿收鱼、围炉和工具切换。tests/offline.cjs 在 file:// 模拟 4 核流畅非缓存路径，9+8 补发为 17，解锁后剩 1，首击耐久降到 4，DIRECT PASS。
+- 最终通过的浏览器用例无控制台错误、警告和页面异常，监测请求的流程中无外部资源请求。曾因会话中断导致构建未完成及浏览器报告 Target page, context or browser has been closed，已重建并逐项重跑通过。早期 TS7023 已用明确返回类型修复。步骤日志保留先前布局失败与重跑记录，以各项最后一次结果为准。
+- /mnt/data/amazon-source.zip 为工作区源码和测试，/mnt/data/amazon-validation.zip 含 32 张渲染截图、亮度统计、脚本和日志。发布包、源包和验收包均校验 ZIP 完整性。/mnt/data/HANDOFF.md 与本文件同步。
+
+## 复测方法
+在项目根目录运行 npx tsc --noEmit、node tests/journal.cjs、npm run build 和 npm run preview -- --port 4180。在测试环境提供 Playwright、Chromium 和 SHOTS 截图目录，本机可用 source /tmp/play。用 node tests/expedition.cjs desktop 和 node tests/expedition.cjs phone 分别实玩，adventure.cjs 和 chop-fish.cjs 同样支持两端。另运行 node tests/layout.cjs、node tests/master.cjs、node tests/realism.cjs high。用 node tools/offline.cjs /mnt/data/amazon-forest.html 导出独立文件后运行 node tests/offline.cjs /mnt/data/amazon-forest.html。用安装 fontTools 和 Brotli 的 Python 运行 tools/font.py 核查字库，附加本地 Noto Sans SC 的 WOFF2 目录参数可重建。
+
+## 关键约束与已排雷结论
+保留 base: './'、纯本地运行、amazon-forest-save-1、pending 补发、低档和低核心缓存。站点和独立文件的浏览器存储各自独立。前述回归按功能分批运行，最后一次窄横屏样式修复后重跑布局、均衡大师、桌面砍树钓鱼、高清与单文件。前三章通过双端浏览器实玩，后续章节由规则测试及满级存档验证。未以新档实玩通关全部章节。单核 SwiftShader 不代表真实设备帧率，未进行真人留存研究、实体手机长时间性能测试或听感评测。截图采用 DOM 边界与像素统计核验。未向外部站点发布。分隔线后为历史归档。
+
+---
+
 # 雨林写实渲染重构 · 已完成
 
 ## 当前总目标与验收标准
@@ -9,7 +88,7 @@
 - 河水是 Lambert 平面叠固定画布剪影和三角亮片，近岸无水下地形、真实透明度和深浅关系。岸线粒子漂移，瀑布用不透明杆件，天气与水面反射缺少联动。
 - 斧柄与斧头共用单材质，手持场景有独立固定光。茅顶像重复的绿叶，绳索与木柱缺细节，火焰与灯光需和材质、后处理统一。
 
-## 下一步
+## 历史版本的下一步（归档）
 - [x] 1. 光照。共用天空穹顶生成分时段、天气更新的 PMREM，调整主光、天光、雾和阴影，重做均衡/高清的 HDR 泛光、调色和暗角，兼容缓存与电影景深。
 - [x] 2. 林地。重做无缝 PBR、树干与根系、枝叶簇、林下风场、藤蕨、腐殖质与河滩、青苔倒木和接触阴影，保持砍伐和切口坐标。
 - [x] 3. 水体。双层流动法线、反射、沿岸深浅透明与浪沫、日月高光、雨圈、瀑布，复核钓鱼水位。
@@ -75,7 +154,7 @@
 - 生产布局检查第一次在 667×375 测到钓鱼入口和树木耐久条重叠 1 像素。调整 src/camp/camp.css 的窄横屏入口图标后，320×568 到 1280×800 共十组尺寸的雨林与钓鱼控件均无越界重叠。最后一次触摸事件调整后重新运行类型检查、构建、触屏 look、双端完整砍树钓鱼流程及单文件回归。主 JS 302.16 kB，最大引擎分包 324.29 kB。
 - 本次产物为 dist/ 和 /mnt/data 下的 amazon-forest.html、amazon-pages.zip、amazon-source.zip、amazon-validation.zip。验收包包含 17 张真实渲染截图及 15 份日志，已校验尺寸、像素对比度和 ZIP 完整性。源包与工作区、发布包与 dist 按文件比对，站点相对链接和单文件内嵌资源由 /tmp/amazon-test/check-delivery.py 检查。临时脚本仅用于本机验收。
 
-## 下一步
+## 历史版本的下一步（归档）
 本轮验收已完成，无待修复的自动测试失败。可在支持 WebGL 2 的浏览器里直接打开 /mnt/data/amazon-forest.html。部署时解压 amazon-pages.zip，保持 index.html 与 assets 同级。
 - 键鼠可拖动左右键环顾，右键轻点或 P 锁定，Esc 释放。WASD 移动，方向键环顾，V 切换人称。手机左侧摇杆移动，右侧滑动环顾。轻点树干、点金色木纹或按住斧头连砍。
 - F 直达钓位，未建栈桥可在岸边钓鱼。点击水面、按钮或空格抛竿，等金圈出现再按住或连点收线。黄条转红时松一下可恢复速度，绿条显示收线进度。按 X 或点回正找回浮漂。查鱼篓会暂停钓鱼，退出钓位可用 WASD、Esc 或返回雨林。
@@ -97,7 +176,7 @@
 - 未建栈桥时 F 和抓鱼页被重定向到建造，河岸提示受等级限制。反复打开抓鱼会重置本轮。营地每帧清空移动，退出只支持特定操作，画布仅监听松开会误触，键盘按住可能串到砍树。
 - 候鱼误点立即脱钩，基础咬钩仅 2.1 秒，查鱼篓仍倒计时，阶段切换会替换按着的按钮。收竿后按钮文案与可抛时机不符。需核对水面、角色落脚、浮漂和提示遮挡、入篓持久化与反馈。
 
-## 下一步
+## 历史版本的下一步（归档）
 - [x] 1. 修复瞄准、命中锁定和触屏判定，改进树干滑行、自动靠近与再生，核对掉落结算。
 - [x] 2. 打通无栈桥岸钓、入口、鱼篓与退出，统一输入和状态，增强漂、波纹、咬钩和收竿反馈。
 - [x] 3. 补齐字库，运行 npx tsc --noEmit、npm run build，编写并运行生产预览双端 Playwright 实玩测试，复验旧档、离线资源、错误日志并更新交付物与本节。

@@ -110,6 +110,23 @@ export class ForestAudio {
     this.sweep(175,42,.76,.64)
     this.sweep(122,39,.57,.54,.29)
   }
+  private nextTap=0
+  tap(){
+    if(!this.ctx||!this.settings.sound||this.ctx.currentTime<this.nextTap)return
+    this.nextTap=this.ctx.currentTime+.06
+    this.sweep(690,384,.069,.067)
+    this.burst(3200,920,.14,.054,1.6)
+  }
+  reward(grand:boolean){
+    if(!this.ctx||!this.settings.sound)return
+    this.burst(430,3100,.24,.35,1.4,0,.12)
+    this.sweep(133,57,grand?.34:.16,.4)
+    for(const side of [-1,1]){
+      this.sweep(964,980,.093,.66,.09,false,.21*side)
+      this.sweep(1957,1960,.036,.55,.12,false,-.37*side)
+      if(grand)this.burst(6800,3800,.15,.7,2,.19,.15,.52*side)
+    }
+  }
   confirm(){
     if(this.ctx&&this.settings.sound)this.sweep(530,880,.09,.15)
 

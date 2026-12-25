@@ -35,7 +35,7 @@ function waves(){
   return map
 }
 
-export function stream(flow:{value:number},sky:Sky,power:{value:number},rain:{value:number}){
+export function stream(flow:{value:number},sky:Sky,power:{value:number},rain:{value:number},impact:{value:T.Vector3}){
   const river=new T.MeshStandardMaterial({color:0x345849,roughness:.22,transparent:true})
   const water=new T.Mesh(new T.PlaneGeometry(19,56,52,146).rotateX(-Math.PI/2),river)
   water.position.set(-3.1,-.122,-3)
@@ -44,7 +44,7 @@ export function stream(flow:{value:number},sky:Sky,power:{value:number},rain:{va
   water.receiveShadow=true
   const bank=waves()
   river.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{...sky.uniforms,bank:{value:bank},flow,power,rain})
+    Object.assign(s.uniforms,{...sky.uniforms,bank:{value:bank},flow,power,rain,impact})
     s.vertexShader='uniform float flow; varying vec3 surface;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       transformed.y+=.009*sin(position.z*4.-flow*1.4+sin(position.x*2.))+.005*cos(position.x*5.+flow*1.3);
@@ -52,7 +52,7 @@ export function stream(flow:{value:number},sky:Sky,power:{value:number},rain:{va
     s.fragmentShader=`
       uniform sampler2D bank,grain;
       uniform float flow,power,rain;
-      uniform vec3 sun,solar,horizon,zenith;
+      uniform vec3 sun,solar,horizon,zenith,impact;
       varying vec3 surface;
       ${bankGLSL}
       vec2 rainRing(vec2 p){
@@ -70,6 +70,14 @@ export function stream(flow:{value:number},sky:Sky,power:{value:number},rain:{va
       vec2 b=texture2D(bank,mat2(.32,-.65,.65,.32)*p+current.yx*.77+.047*a).rg-.5;
       vec2 slope=(a+.61*b)*vec2(.27,.43)*(1.+rain*.63);
       if(rain>.01)slope+=.19*rain*(rainRing(p*2.4)+rainRing(p*3.47+.53));
+      float age=flow-impact.z;
+      if(age<1.5){
+        vec2 delta=p-impact.xy;
+        float radius=length(delta);
+        float wave=radius-1.17*age;
+        float wake=sin(wave*46.)*exp(-wave*wave*13.)*(1.-age/1.5);
+        slope+=.26*wake*delta/max(.001,radius);
+      }
       vec3 ripple=normalize(vec3(slope.x,1.,slope.y));
       normal=mat3(viewMatrix)*ripple;
     `).replace('#include <opaque_fragment>',`

@@ -102,6 +102,15 @@ function climateShader(kind:Surface,m:T.MeshStandardMaterial,weather:Climate){
   }
 }
 
+export function releaseSurfaceTextures(){
+  strand.value?.dispose()
+  strandNR.value?.dispose()
+  for(const m of materials.values()){
+    m.map?.dispose()
+    m.normalMap?.dispose()
+  }
+}
+
 export function configureSurfaces(quality:number,weather:Climate,refresh:()=>void){
   if(level===quality)return
   level=quality
@@ -121,14 +130,11 @@ export function configureSurfaces(quality:number,weather:Climate,refresh:()=>voi
     t.anisotropy=[1,2,4][quality]
     return t
   }
-  strand.value?.dispose()
-  strandNR.value?.dispose()
+  releaseSurfaceTextures()
   strand.value=texture(sand,1)
   strandNR.value=quality?texture(sandNR,1,false):null
   for(const kind of Object.keys(maps) as Surface[]){
     const m=surfaceMaterial(kind),[color,nr,repeat]=maps[kind]
-    m.map?.dispose()
-    m.normalMap?.dispose()
     m.map=texture(color,repeat)
     m.normalMap=m.roughnessMap=quality&&nr?texture(nr,repeat,false):null
     m.roughness=m.normalMap?1:kind==='metal'?.39:kind==='leaf'||kind==='spray'?.63:.89

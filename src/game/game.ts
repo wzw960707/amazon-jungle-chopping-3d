@@ -4,6 +4,7 @@ import * as T from 'three'
 import { ForestAudio } from '../audio/forest'
 import { V, cos, sin } from '../world/geo'
 import { bank } from '../world/land'
+import { releaseSurfaceTextures } from '../world/materials'
 import { World } from '../world/world'
 import type { Tree } from '../world/tree'
 import { axes, load, rankIndex, save } from './data'
@@ -54,6 +55,7 @@ export class Game {
   paused=false
   onKey=(_key:string)=>{}
   onFrame=()=>{}
+  onReward=(_title:string,_detail:string)=>{}
   onEvent=(_kind:'hit'|'collect'|'fever'|'fall'|'critical'|'rank'|'rare',_value:number)=>{}
   private yaw=0
   private pitch=-.13
@@ -87,9 +89,45 @@ export class Game {
   constructor(){
     const canvas=this.renderer.domElement
     document.body.prepend(canvas)
+    canvas.addEventListener('webglcontextlost',event=>{
+      event.preventDefault()
+      this.lost=true
+      // Release the old renderer's disposal listeners before Three builds
+      // a fresh GL context. The CPU geometry and decoded images survive.
+      this.fence=null
+      this.lens?.release()
+      this.lens=undefined
+      this.cache?.invalidate()
+      this.world.sky.invalidate()
+      this.world.scene.environment=this.hands.scene.environment=null
+      this.world.sun.shadow.map?.dispose()
+      this.world.sun.shadow.map=null
+      releaseSurfaceTextures()
+      const geometries=new Set<T.BufferGeometry>()
+      for(const scene of [this.world.scene,this.hands.scene]){
+        scene.traverse(o=>{
+          if(o instanceof T.Mesh||o instanceof T.Line||o instanceof T.Points)geometries.add(o.geometry)
+        })
+      }
+      for(const geometry of geometries)geometry.dispose()
+      this.cancel()
+      if(this.input.locked)document.exitPointerLock()
+      this.audio.pause(true)
+      document.body.classList.add('recovering')
+    })
+    canvas.addEventListener('webglcontextrestored',()=>{
+      this.cancel()
+      this.world.sun.shadow.needsUpdate=true
+      this.dirty=true
+      this.lost=false
+      this.last=performance.now()
+      document.body.classList.remove('recovering')
+      this.audio.pause(document.hidden)
+    })
     this.camera.layers.enable(1)
     this.input=new Input(canvas,()=>this.audio.unlock(),k=>{
-      if(k==='KeyV'||k==='KeyL'||/^Digit[1-4]$/.test(k)||!this.camp.key(k))this.onKey(k)
+      if(this.lost)return
+      if(k==='KeyG'||k==='KeyM'||k==='KeyV'||k==='KeyL'||/^Digit[1-4]$/.test(k)||!this.camp.key(k))this.onKey(k)
     })
     this.camp=new Camp(this)
     document.body.classList.toggle('lite',!!this.cache)
@@ -100,7 +138,7 @@ export class Game {
     window.addEventListener('blur',()=>this.cancel())
     document.addEventListener('visibilitychange',()=>{
       this.cancel()
-      this.audio.pause(document.hidden)
+      this.audio.pause(document.hidden||this.lost)
       this.last=performance.now()
     })
   }
@@ -192,6 +230,15 @@ export class Game {
       if(weight<score){score=weight;best=tree}
     }
     return best
+  }
+  track(kind:number){
+    if(!this.data.journal.chapter||this.camp.view||this.paused)return false
+    const tree=this.world.trees.filter(t=>t.state==='alive'&&(t.gold?5:t.kind)===kind)
+      .sort((a,b)=>this.player.distanceToSquared(a.pos)-this.player.distanceToSquared(b.pos))[0]
+    if(!tree)return false
+    this.requested=tree
+    this.queued=true
+    return true
   }
   private nearest(){
     let best:Tree|undefined,score=Infinity
@@ -306,7 +353,7 @@ export class Game {
     }
     this.animals.disturb(tree,this.time)
     this.idle=0
-    const power=this.tool.power*(this.critical?2:1)
+    const power=this.critical?this.tool.power*2+Number(this.data.journal.chapter>=4):this.tool.power
     this.contact.copy(this.aim.screen)
     if(this.critical)this.data.critical++
     this.audio.hit(this.combo,this.critical,this.frenzy)
@@ -329,6 +376,7 @@ export class Game {
       this.audio.crack()
       record(this.data.voyage,'tree',t.kind,t.gold)
       this.data.felled++
+      this.data.journal.trees[t.gold?5:t.kind]++
       t.reward=t.info.wood+bonus(this.data.camp)
       if(this.data.camp.meals)this.data.camp.meals--
       this.data.camp.fruit=Math.min(9999,this.data.camp.fruit+1)
@@ -358,11 +406,12 @@ export class Game {
   use(i:number){
     const v=this.data.voyage
     if(this.paused||!supplies[i])return ''
-    if(!v.stock[i])return '道具用完了，去商店补给'
     if(i===0&&this.camp.view)return '回到雨林后使用旋风图腾'
     if(i===1&&v.bait)return '黄金鱼饵已挂好'
     if(i===0&&this.spin>0||i===2&&this.horn>0||i===3&&this.show.firing)return '道具正在生效'
+    if(!v.stock[i])return '道具用完了，去商店补给'
     v.stock[i]--
+    this.data.journal.uses[i]++
     let text=supplies[i].name
     if(i===0){
       this.spin=6
@@ -440,7 +489,7 @@ export class Game {
       const epic=tree.gold||tree.kind===4
       const before=tree.timer
       const wasStump=tree.state==='stump'
-      if(tree.tick(dt,this.player)){
+      if(tree.tick(dt,this.player,this.world.trees)){
         this.animals.disturb(tree,this.time,true)
         this.effects.land(tree)
         if(this.horn>0){
@@ -506,6 +555,7 @@ export class Game {
   // input remain independent from the rendering queue.
   private fence:WebGLSync|null=null
   private dirty=true
+  private lost=false
   private draw(){
     const gl=this.renderer.getContext() as WebGL2RenderingContext
     if(this.fence){
@@ -513,6 +563,9 @@ export class Game {
       gl.deleteSync(this.fence)
     }
     const r=this.renderer,w=this.world
+    // Compensate for lost moonlight as clouds roll in. Keep clear nights
+    // and daytime unchanged and let the weather blend drive the transition.
+    r.toneMappingExposure=w.night?1.14+1.00*w.weather.cover*(.5+.5*w.weather.storm):1.02
     if(w.sky.reflect(r,w.scene,this.quality,w.time)||w.surfacesChanged)this.dirty=true
     w.surfacesChanged=false
     this.hands.scene.environment=w.scene.environment
@@ -540,8 +593,8 @@ export class Game {
     requestAnimationFrame(this.frame)
     let dt=this.last?Math.min((ms-this.last)/1000,.24):1/60
     this.last=ms
+    if(this.lost||document.hidden)return
     this.audio.tick(this.world.weather.rain,this.world.weather.wind,this.camp.view==='fire')
-    if(document.hidden)return
     if(!this.paused){
       while(dt>.00001){
         const step=Math.min(dt,1/60)

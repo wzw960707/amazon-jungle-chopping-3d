@@ -1,0 +1,285 @@
+/* A brass compass and the three resources stay in the same corner on every trail. */
+:root{--paper:#fff4d3;--brass:#ffda8e;--glass-line:#d2f7c038;--plate:linear-gradient(132deg,#17483df7,#092b29f2)}
+.glass{background:var(--plate);border-color:var(--glass-line);box-shadow:inset 0 1px #d0ffec22,inset 0 -2px #00161544,0 5px 16px #07191744}
+.wallet{padding:0 14px 0 7px;gap:5px}
+.wallet .logs{width:40px}
+.wallet strong{font-size:21px;color:var(--paper)}
+.wallet small{display:none}
+.purse{display:flex;align-items:center;font-size:14px;gap:5px;padding-left:9px;margin-left:5px;border-left:1px solid #fffaee40}
+.purse .ic{width:21px;color:#87ebe3}
+.purse .feather{color:#ffda89;margin-left:6px}
+#journey,#yield{position:absolute;left:max(var(--edge),env(safe-area-inset-left));top:calc(var(--pad-top) + 68px)}
+#journey{border-radius:19px;text-align:left;padding:8px 14px 11px 9px;gap:10px;overflow:hidden;border-color:#ffe2a568;min-width:214px}
+.crest{width:43px;height:43px;filter:drop-shadow(0 2px 3px #012620)}
+#journey b,#journey small{display:block}
+#journey b{color:var(--brass);font-size:14px;letter-spacing:1px}
+#journey small{font-size:13px;margin-top:3px}
+#journey em{margin-left:auto;font-size:22px;font-style:normal;color:var(--brass)}
+#journey i{position:absolute;bottom:0;left:0;width:100%;height:4px;background:linear-gradient(90deg,#52dcb9,#ffdf7b);transform-origin:left;transform:scaleX(var(--progress));transition:transform .36s ease-out}
+#journey.payday,#haven #campQuest.payday{background:linear-gradient(150deg,#ffebb0,#ffb943);color:#422812;border-color:#fff6ab}
+#journey.payday b,#journey.payday em{color:#5b320e}
+#journey.payday .crest{animation:north 2.5s ease-in-out infinite}
+@keyframes north{0%,60%,100%{rotate:0deg}73%{rotate:-16deg}82%{rotate:12deg}}
+#yield{top:calc(var(--pad-top) + 144px);font-size:13px;color:var(--mint);padding:8px 14px}
+#yield .paw{width:18px;height:18px}
+#notice,#wild,#achievement{bottom:calc(var(--pad-base) + 86px);top:auto;left:50%;translate:-50% 0;transform:none;max-width:90vw;white-space:normal;text-align:center;width:max-content}
+#notice{color:var(--paper);border:1px solid #f6deab59;box-shadow:0 5px 18px #001d1a38;font-size:14px}
+#app:has(#guide:not(:empty)) #wild{visibility:hidden}
+#haven #campQuest{position:absolute;top:calc(max(14px,env(safe-area-inset-top)) + 58px);left:var(--edge);background:var(--plate);color:var(--brass);min-height:36px;font-size:13px;border:1px solid #ffde8a66}
+.visiting.reading #app{display:block;z-index:5}
+.visiting.reading #app>:not(#overlay,#notice){display:none}
+.reading #entry{display:none}
+#ledger,#drawer{background:linear-gradient(149deg,#18473dfa 0%,#0b2926fc 60%,#082320fc);border:1px solid #d2f7c049;box-shadow:0 18px 60px #00161479,inset 0 1px #fbfff317}
+#ledger{animation:open .19s ease-out}
+#ledger .ledgerTitle,.heading{background:#174239fa}
+.shortages{display:flex;gap:6px;flex-wrap:wrap}
+#ledger .shortages button{font-size:12px;padding:0 9px;color:var(--brass)}
+#drawer.book{width:min(470px,100%);padding:0 20px 18px}
+.book .heading{color:var(--paper);padding:14px 0 9px}
+.book .heading h2{font-size:19px}
+.bookTabs,.categories,.route{display:flex;align-items:center;gap:5px}
+.bookTabs{position:sticky;top:57px;z-index:1;background:#154037;padding:4px 0 10px}
+.bookTabs button,.categories button{border-radius:12px;height:39px;font-size:14px;color:#d0e9df;background:#cffaea0b;flex:1}
+.bookTabs [aria-pressed=true],.categories [aria-pressed=true]{color:#143f33;background:linear-gradient(155deg,#bffdd5,#68deb5);box-shadow:inset 0 1px #effff9}
+.postcard{position:relative;isolation:isolate;overflow:hidden;border-radius:17px;min-height:115px;padding:21px 17px;background:linear-gradient(#e7ae60,#ffe8ad 60%,#c48858);box-shadow:inset 0 0 0 1px #ffdd9c33}
+.postcard:after,.postcard svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.postcard:after{content:"";background:linear-gradient(90deg,#092c2dfa,#0f382dc9 38%,transparent 75%)}
+.postcard small,.postcard strong{display:block;color:var(--brass);letter-spacing:1.8px}
+.postcard strong{font-size:27px;color:#fff7d7;margin-top:6px}
+.route{position:relative;justify-content:space-between;isolation:isolate;margin:12px 0 0}
+.route:before{content:"";position:absolute;width:94%;left:3%;border-top:2px dashed #96c9a85e;z-index:-1}
+.route button{background:#143c36;box-shadow:inset 0 0 0 1px #c0ffdb47;border-radius:50%;height:35px;width:35px;color:#ddefdc;font-size:14px}
+.route .past{background:#277159}
+.route .ic{width:17px}
+.route button[aria-pressed=true]{color:#432f10;background:linear-gradient(#ffedb5,#fdbf58);box-shadow:0 0 0 3px #ffda7555}
+.route button:disabled{color:#96b4a9}
+.book p{margin:9px 0;line-height:1.6;font-size:13px}
+.objective,.prize,.specimen,.summary{display:flex;align-items:center;gap:10px;font-size:14px}
+.objective,.specimen{min-height:49px;border-bottom:1px solid #b3e1d61c;padding:6px 0}
+.objective button,.specimen button{min-height:36px;padding:0 10px;border-radius:11px;background:#abffdd17;color:var(--mint);font-size:13px}
+.objective span,.specimen>button,.specimen>small,.summary b{margin-left:auto;flex:none;font-size:13px}
+.objective span,.met b,.known b,.summary b{color:var(--mint)}
+.met svg{color:var(--mint);width:19px}
+.prize{padding:13px 12px;border-radius:14px;background:linear-gradient(112deg,#ffc65321,#ffc6530b);color:var(--brass);margin-top:13px;line-height:1.5}
+.prize .charm{width:34px;height:34px}
+.book small{font-size:12px}
+.book div small,.book article small{display:block;margin-top:3px;line-height:1.5}
+.book .objective small,.book .specimen small,.trophies small{color:#b2cec3}
+.book .prize small{color:#ffe8c0}
+.book .done{margin-top:12px;font-weight:700;min-height:46px;letter-spacing:1px;gap:5px}
+.book .claim{background:linear-gradient(165deg,#fff2a6,#ffb43a);color:#45230c;box-shadow:0 3px #ae6d25}
+.book .upcoming{text-align:center;color:#c8ddcd;margin-bottom:0;font-size:12px}
+.summary{flex-wrap:wrap;margin:12px 0;gap:4px}
+.summary .progress{width:100%}
+.categories button{flex-direction:column;gap:3px;height:78px;font-size:13px}
+.categories .ic{height:22px}
+.book .categories small{margin:0}
+.specimen{padding:10px 0}
+.specimen>span{width:42px;height:42px;background:#c7faed0a;border-radius:13px;display:grid;place-items:center;flex:none;color:#adcbc1}
+.specimen:not(.known)>span{filter:grayscale(1);opacity:.67}
+.known>span,.earned .ic{color:var(--brass);background:radial-gradient(#ffd98628,#ffde820c);box-shadow:inset 0 0 0 1px #ffeb9a30}
+.trophies{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.trophies article{background:#c3eddf09;padding:13px;border-radius:14px;color:#d5e5dd;font-size:14px}
+.trophies .ic{border-radius:50%;width:36px;height:36px;padding:5px;margin-bottom:6px;color:#92aca3}
+.trophies .earned{background:linear-gradient(130deg,#ffc15720,#fff8cc09);color:var(--brass)}
+.earned .ic{color:#ffd476}
+.trophies .progress{margin:9px 0 0}
+.earned .progress i{background:var(--brass)}
+@media(min-width:971px) and (max-width:1210px){
+ #modes button{font-size:13px;padding:0 11px;gap:5px}
+ #modes .ic{width:18px}
+}
+@media(max-width:970px){
+ .wallet .logs{width:30px}.wallet strong{font-size:17px}
+ .purse{font-size:12px;margin-left:0;padding-left:6px;gap:3px}.purse .ic{width:17px}
+ #journey{min-width:0;padding:7px 10px 9px;gap:6px}
+ #journey b,#journey small{font-size:12px}
+ .crest{width:33px;height:33px}
+}
+@media(max-width:850px),(pointer:coarse){
+ #yield{top:auto;bottom:calc(var(--pad-base) + 205px)}
+ #app #notice,#app #wild,#app #achievement{bottom:calc(var(--pad-base) + 65px);left:50%;top:auto;white-space:nowrap;font-size:12px}
+}
+@media(max-width:770px) and (min-height:541px){
+ #haven #campQuest{top:calc(max(14px,env(safe-area-inset-top)) + 102px);font-size:12px}
+ #campTip{top:max(160px,23%)}
+}
+@media(max-width:770px) and (min-height:541px){
+ :root{--edge:12px}
+ .wallet{height:42px;gap:4px;padding:0 9px 0 4px}
+ #journey{top:calc(var(--pad-top) + 51px);width:calc(100% - 2 * var(--edge));border-radius:15px;padding:5px 9px 7px;gap:8px}
+ #journey span{display:flex;align-items:center;gap:10px;justify-content:space-between;flex:1}
+ #journey small{margin:0;font-size:12px;text-overflow:ellipsis;overflow:hidden}
+ #journey b{letter-spacing:.3px;font-size:13px}
+ #modes{top:105px;padding:3px}
+ #modes button{font-size:12px;padding:0 12px;gap:5px;height:32px}
+ #modes .ic{width:16px;height:16px;display:block}
+ #tree{bottom:auto;top:max(calc(var(--pad-top) + 185px),25%);padding:5px 10px 8px}
+ #meter,#order{top:calc(var(--pad-top) + 149px);font-size:12px;padding:4px 10px;min-height:28px}
+ #entry{top:auto}
+ #pouch{right:7px}
+ #drawer.book{padding:0 14px 16px}
+ #yield{top:auto;bottom:calc(var(--pad-base) + 151px);left:50%;translate:-50% 0;padding:5px 8px;font-size:12px}
+ #app #notice,#app #wild,#app #achievement,#app:has(#guide:not(:empty)) #wild{bottom:calc(var(--pad-base) + 197px);top:auto;left:50%;white-space:normal}
+}
+@media(min-width:561px) and (max-width:770px) and (min-height:541px){
+ #entry{bottom:calc(var(--pad-base) + 70px);left:50%;translate:-50% 0}
+ #guide{max-width:46vw}
+}
+@media(max-width:440px){
+ nav{gap:4px}
+ nav .circle,#sky{width:38px;height:40px}
+ .wallet .logs{width:28px}
+ .purse .feather{margin-left:2px}
+ #journey .crest{width:29px;height:29px}
+ #journey span{gap:5px}
+ #journey b{font-size:12px}
+ .route button{height:32px;width:32px}
+ .postcard{min-height:100px;padding:16px 12px}
+ .trophies article{padding:10px}
+}
+@media(max-width:375px){
+ .purse{gap:2px;font-size:11px}
+ nav .circle,#sky{width:35px}
+ .wallet{padding-right:6px;gap:2px}
+ .wallet strong{font-size:15px}
+ #journey em{display:none}
+ #journey{padding-left:6px}
+ .book .objective,.prize,.specimen{font-size:13px;gap:6px}
+ .specimen>span{width:32px;height:32px}
+ .postcard strong{font-size:23px}
+ .book .done{letter-spacing:0}
+}
+@media(max-height:700px) and (min-height:541px){
+ #tree{top:calc(var(--pad-top) + 151px);bottom:auto}
+ #app:has(#meter:not([hidden]),#order:not([hidden])) #tree{top:calc(var(--pad-top) + 183px)}
+ #pouch{top:49%}
+ #guide{bottom:calc(var(--pad-base) + 187px);padding:4px 9px;font-size:12px}
+}
+@media(max-height:540px){
+ #journey{top:calc(var(--pad-top) + 47px);padding:4px 7px 6px;gap:4px;border-radius:12px;min-width:0}
+ #journey .crest{width:25px;height:25px}
+ #journey b,#journey small{font-size:11px;margin:0}
+ #journey em{display:none}
+ #entry{top:calc(var(--pad-top) + 96px);flex-direction:row}
+ #yield{top:auto;bottom:calc(var(--pad-base) + 56px);left:calc(var(--edge) + 102px);font-size:11px;padding:5px 7px}
+ #yield svg{display:none}
+ #meter,#order{top:calc(var(--pad-top) + 47px);left:auto;right:var(--edge);translate:0;transform:none;min-height:29px;font-size:11px}
+ #tree{bottom:58%}
+ #app #notice,#app #achievement,#app #wild,#app:has(#guide:not(:empty)) #wild{left:50%;bottom:calc(var(--pad-base) + 55px);top:auto;padding:6px 10px;font-size:12px;white-space:normal}
+ .purse{display:none}
+ #haven #campQuest{top:calc(var(--pad-top) + 47px);font-size:11px;min-height:31px;padding:0 9px}
+ #campTip{top:31%;font-size:12px;padding:6px 10px}
+ #modes button{height:30px}
+}
+@media(pointer:coarse) and (min-height:541px) and (max-height:705px){
+ #pouch{top:45%;padding:4px;gap:3px}
+ #pouch button{width:36px;height:35px}
+ #pouch em{display:none}
+}
+@media(max-height:610px) and (min-height:541px){
+ #pouch{top:47%}
+ #guide.start,#guide.weak{bottom:calc(var(--pad-base) + 179px)}
+}
+@media(min-width:771px) and (max-height:700px) and (min-height:541px){
+ #tree{top:24%}
+}
+@media(pointer:coarse) and (min-width:771px){
+ #entry{top:auto;bottom:calc(var(--pad-base) + 65px);left:50%;translate:-50% 0;flex-direction:row}
+ #app #notice,#app #wild,#app #achievement{bottom:calc(var(--pad-base) + 121px)}
+}
+@media(pointer:coarse) and (max-height:540px){
+ #entry{top:calc(var(--pad-top) + 96px);bottom:auto;left:var(--edge);translate:0}
+ #app #notice,#app #wild,#app #achievement{bottom:calc(var(--pad-base) + 55px)}
+}
+#particles,#award{position:fixed;pointer-events:none;z-index:9}
+#particles{inset:0;overflow:hidden}
+#particles span{position:absolute;left:0;top:0;color:var(--brass)}
+#particles span:nth-child(3n) .sparkle,#particles .fish{color:#93ffe5}
+#particles .sparkle{width:15px;height:15px}
+#particles .logs,#particles .fish,#particles .feather{width:31px;height:30px;filter:drop-shadow(0 2px 3px #031814aa)}
+#award{left:50%;top:19%;display:flex;align-items:center;gap:12px;translate:-50% -12px;opacity:0;color:var(--paper);border-radius:20px;box-shadow:0 6px 20px #00170e63,inset 0 1px #fff5;border:1px solid #ffdf908a;background:linear-gradient(135deg,#24604cfa,#062822fa);padding:11px 24px 11px 14px;transition:opacity .25s,translate .3s;width:max-content;max-width:92vw}
+#award.lit{opacity:1;translate:-50% 0}
+#award svg{color:var(--brass);width:35px;height:35px}
+#award.grand .crest{width:49px;height:49px}
+#award b,#award small{display:block}
+#award small{color:var(--brass);font-size:12px;letter-spacing:1px;margin-bottom:3px}
+#award b{font-size:16px}
+#app:has(#achievement.current) #wild{visibility:hidden}
+#ledger .primary:disabled{background:#1e5043;color:#c4e7d9;box-shadow:none;cursor:wait}
+@media(pointer:fine) and (min-width:791px) and (min-height:541px){#guide.start{display:flex}}
+@media(max-width:770px) and (min-height:541px){
+ #award{top:calc(var(--pad-top) + 166px);padding:9px 15px;gap:8px}
+ #award b{font-size:14px}
+}
+@media(max-height:540px){
+ #award{top:calc(var(--pad-top) + 53px);padding:6px 12px}
+ #award b{font-size:13px}
+}
+.calm #award,.calm *{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){#award{transition:none}}
+@media(max-width:385px) and (max-height:610px){
+ #app #guide{display:none}
+ #journey small{min-width:0}
+ #journey span{min-width:0}
+ #journey{max-width:calc(100% - 2 * var(--edge))}
+ #app #notice,#app #wild,#app #achievement{bottom:calc(var(--pad-base) + 190px);padding:6px 9px}
+}
+@media(max-width:540px) and (min-height:541px){
+ .wallet{max-width:calc(100vw - 2 * var(--edge) - 170px)}
+ .purse{min-width:0}
+ .purse b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .wallet:has(.compact){gap:2px}
+ .wallet strong.compact{font-size:14px}
+}
+@media(max-width:365px){
+ .wallet{max-width:calc(100vw - 2 * var(--edge) - 155px)}
+ .wallet strong.compact{font-size:12px}
+ .wallet .logs{width:23px}
+ .purse .ic{width:14px}
+ .purse{font-size:10px}
+}
+@media(max-height:540px){
+ #tree{left:50%!important}
+ #journey{max-width:32vw}
+ #journey span{min-width:0}
+ #journey small{overflow:hidden;text-overflow:ellipsis}
+}
+
+/* Reserve room for the side controls even when aiming near a screen edge. */
+#tree{left:clamp(min(340px,38vw),var(--aim,50%),100% - 210px)}
+@media(max-width:770px) and (min-height:541px){
+ #tree{left:clamp(120px,var(--aim,50%),100% - 175px)}
+}
+@media(max-width:540px) and (min-height:541px){
+ #tree{left:50%}
+ #yield{bottom:calc(var(--pad-base) + 148px);font-size:11px;padding:6px 7px}
+ #yield svg{display:none}
+ #haven #campQuest{left:max(var(--edge),env(safe-area-inset-left))}
+}
+@media(max-width:365px) and (min-height:541px){
+ .wallet{padding:0 4px;max-width:calc(100vw - 2 * var(--edge) - 150px)}
+ nav button.circle,#sky{width:34px}
+ .purse{padding-left:3px}
+ .purse .ic{width:12px}
+ #tree{width:150px}
+}
+@media(max-width:790px) and (min-height:541px) and (max-height:705px){
+ #pouch{top:45%;padding:4px;gap:3px}
+ #pouch button{width:36px;height:35px}
+ #pouch em{display:none}
+}
+@media(min-width:1191px) and (max-width:1279px){
+ #modes button{padding:0 12px;font-size:14px}
+}
+#drawer{scroll-padding-top:72px}
+.saveStatus{font-size:12px;color:var(--mint)}
+body.recovering:after{content:"画面中断 · 正在恢复雨林";inset:0;rotate:none;transform:none;z-index:30;pointer-events:auto;display:grid;place-items:center;color:var(--paper);background:#062b25e6;height:auto}
+#drawer.book{scroll-padding-top:115px}
+#ledger{scroll-padding-top:58px}
+#ledger .ledgerTitle{z-index:1}
+#overlay{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+#haven .campbar{left:max(var(--edge),env(safe-area-inset-left));right:max(var(--edge),env(safe-area-inset-right))}
+#ledger,#pouch{right:max(var(--edge),env(safe-area-inset-right))}
+@media(max-width:770px) and (min-height:541px){#pouch{right:max(7px,env(safe-area-inset-right))}}
+@media(max-height:540px){#pouch{right:50%}}

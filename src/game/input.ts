@@ -15,7 +15,7 @@ export class Input{
   private touch=false
   private dx=0
   private dy=0
-  sceneTap?:()=>void
+  sceneTap?:(x:number,y:number)=>void
   sceneHold?:()=>boolean
   press?:Press
   zoom=0
@@ -38,7 +38,7 @@ export class Input{
       canvas.requestPointerLock?.()?.catch(()=>{})
     }
     window.addEventListener('keydown',e=>{
-      if(e.altKey||e.metaKey||e.ctrlKey)return
+      if(e.altKey||e.metaKey||e.ctrlKey||document.body.classList.contains('recovering'))return
       if(e.target instanceof HTMLButtonElement&&(e.code==='Enter'||e.code==='Space'))return
       if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
       if(e.repeat)return
@@ -113,7 +113,7 @@ export class Input{
       this.down=false;this.contact=-1
       if(!tap)return
       if(this.button===2)lock()
-      else if(this.sceneTap)this.sceneTap()
+      else if(this.sceneTap)this.sceneTap(this.startX,this.startY)
       else strike()
     }
     canvas.addEventListener('pointerup',end)

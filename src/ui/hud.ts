@@ -1,3 +1,8 @@
+import {Feedback} from './feedback'
+import {book,crest,isBook,task,type BookPage} from './book'
+import {claim,production} from '../game/journal'
+import {now} from '../camp/state'
+import {revision,storageIssue} from '../game/data'
 import {exchange,orderInfo,ready,supplies} from '../game/voyage'
 import {basketSize,bonus} from '../camp/state'
 import { fieldGuide } from '../world/animals'
@@ -9,10 +14,17 @@ import './style.css'
 const $=(id:string)=>document.getElementById(id)!
 const timeIcons:Icon[]=['sunrise','sun','sunset','moon']
 const weatherIcons:Icon[]=['sun','mist','rain','storm','rainbow','cycle']
-type Panel='supplies'|'shop'|'settings'|'help'|'climate'|''
+type Panel=BookPage|'supplies'|'shop'|'settings'|'help'|'climate'|''
 type Flag='cinema'|'third'|'sound'|'ambient'|'shake'|'hints'|'flashes'
 export class Hud{
+  private feedback:Feedback
   private panel:Panel=''
+  private category=0
+  private preview=-1
+  private version=-1
+  private warning=''
+  private second=0
+  private priorFocus?:HTMLElement
   private noticeTimer=0
   private inventory=''
   private lastTarget=''
@@ -22,10 +34,11 @@ export class Hud{
   private hint=''
   private refreshShop=true
   constructor(private game:Game){
+    this.feedback=new Feedback(game)
     $('app').innerHTML=`
       <div id="shade"></div><div id="feverLight"></div>
       <header>
-        <div class="glass wallet">${logIcon}<strong id="wood">0</strong><small>原木</small></div>
+        <div class="glass wallet">${logIcon}<strong id="wood">0</strong><small>原木</small><span class="purse">${icon('fish')}<b id="fishCount"></b>${icon('feather')}<b id="plumes"></b></span></div>
         <div id="modes" class="glass">
           <button data-action="zen" id="zen">${icon('lotus')}禅意模式</button>
           <button data-action="frenzy" id="frenzy">${icon('fire')}连击狂热</button>
@@ -38,6 +51,10 @@ export class Hud{
           <button class="glass circle" aria-label="设置" data-action="settings">${icon('settings')}</button>
         </nav>
       </header>
+      <button id="journey" data-action="journal" class="glass" title="探索手册 (G)">
+        ${crest}<span><b id="stage"></b><small id="objective"></small></span><em>›</em><i></i>
+      </button>
+      <button id="yield" data-action="go-farm" class="glass" hidden>${icon('paw')}<b></b></button>
       <button data-action="captain" id="order" class="glass" hidden></button>
       <div id="pouch" class="glass">${supplies.map((s,i)=>`<button data-action="use-${i}" aria-label="${s.name}" title="${i+1} · ${s.name}　${s.tip}"><em>${i+1}</em>${charm(i)}<b></b></button>`).join('')}
         <button data-action="supplies" aria-label="兑换道具" title="兑换道具">+</button></div>
@@ -84,8 +101,17 @@ export class Hud{
       }else if(target===$('overlay'))this.open('')
     })
     game.onFrame=()=>this.update()
+    document.addEventListener('keydown',e=>{
+      if(!this.panel||e.key!=='Tab')return
+      const buttons=$('drawer').querySelectorAll<HTMLButtonElement>('button:enabled')
+      const a=buttons[0],b=buttons[buttons.length-1]
+      if(e.shiftKey&&document.activeElement===a){e.preventDefault();b.focus()}
+      else if(!e.shiftKey&&document.activeElement===b){e.preventDefault();a.focus()}
+    })
     game.onKey=key=>{
       if(!game.paused&&/^Digit[1-4]$/.test(key))this.action('use-'+(Number(key[5])-1))
+      if(key==='Supply')this.open('supplies')
+      if(key==='KeyG')this.open(isBook(this.panel)?'':'journal')
       if(key==='KeyL')this.action('cinema')
       if(key==='KeyV')this.action('third')
       if(key==='Escape')this.open('')
@@ -109,21 +135,23 @@ export class Hud{
       else queue.push('生态发现　'+fieldGuide[id][0])
       if(!busy)show()
     }
+    game.onReward=(title,detail)=>this.feedback.award(title,detail)
     game.onEvent=(type,value)=>{
       if(type==='hit'||type==='critical'){
-        $('sight').animate([{transform:'translate(-50%,-50%) scale(1.58)',filter:'drop-shadow(0 0 6px #fffdb2)'},{transform:'translate(-50%,-50%) scale(1)'}],180)
+        if(game.data.shake)$('sight').animate([{transform:'translate(-50%,-50%) scale(1.58)',filter:'drop-shadow(0 0 6px #fffdb2)'},{transform:'translate(-50%,-50%) scale(1)'}],180)
         if(type==='critical')this.float('暴击! −'+value,'critical')
         else this.float('−'+value,'damage')
       }
       if(type==='rank'){
         const el=$('achievement')
         el.innerHTML=icon('leaf')+'称号解锁　'+ranks[value].name
+        el.classList.add('current')
         el.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none',offset:.12},
-          {opacity:1,transform:'none',offset:.84},{opacity:0,transform:'translateY(-8px)'}],2900)
+          {opacity:1,transform:'none',offset:.84},{opacity:0,transform:'translateY(-8px)'}],2500).onfinish=()=>el.classList.remove('current')
       }
       if(type==='rare')this.notice('黄金古树　+'+value+' 原木')
       if(type==='fall')this.float(logIcon+' +'+value,'gain')
-      if(type==='collect')$('wood').animate([{color:'#ffdc69',transform:'scale(1.25)'},{color:'white',transform:'scale(1)'}],200)
+      if(type==='collect'&&game.data.shake)$('wood').animate([{color:'#ffdc69',transform:'scale(1.25)'},{color:'white',transform:'scale(1)'}],200)
       if(type==='fever')this.notice('狂热爆发  ·  双倍挥速')
     }
     const strike=$('strike')
@@ -161,19 +189,50 @@ export class Hud{
     el.style.left=Math.min(innerWidth-118,Math.max(18,x+(cls==='gain'?-46:22)))+'px'
     el.style.top=(y+(cls==='gain'?49:-26))+'px'
     $('app').append(el)
+    if(!this.game.data.shake){setTimeout(()=>el.remove(),450);return}
     el.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-65px)'}],{duration:cls==='gain'?1400:720,easing:'ease-out'}).onfinish=()=>el.remove()
   }
-  private notice(s:string){
+  private notice(s:string,duration=1720){
+    if(this.game.camp.view&&!this.panel){this.game.camp.note(s);return}
     const el=$('notice')
     el.textContent=s
     el.classList.add('show')
     clearTimeout(this.noticeTimer)
-    this.noticeTimer=window.setTimeout(()=>el.classList.remove('show'),1720)
+    this.noticeTimer=window.setTimeout(()=>el.classList.remove('show'),duration)
   }
   private update(){
     const g=this.game,d=g.data,t=g.target
     document.body.classList.toggle('wide',g.movie)
+    document.body.classList.toggle('calm',!d.shake)
     document.body.classList.toggle('sequence',g.director.active)
+    if(this.version!==revision){
+      this.version=revision
+      if(this.warning!==storageIssue){
+        this.warning=storageIssue
+        if(this.warning)this.notice(this.warning,6000)
+      }
+      this.feedback.sync()
+      this.second=0
+      const {m,label,title}=task(d)
+      $('stage').textContent=title
+      $('objective').textContent=!d.felled&&this.hint==='weak'?'点金色木纹 · 双倍伤害':label
+      const journey=$('journey')
+      journey.classList.toggle('payday',m.ready)
+      journey.setAttribute('aria-label','探索手册 · '+title+' · '+label)
+      journey.style.setProperty('--progress',String(m.progress))
+      $('campQuest').textContent=m.ready?title+' · 领奖 ›':'探索 · '+label+' ›'
+      $('campQuest').classList.toggle('payday',m.ready)
+      const short=(n:number)=>n<10000?String(n):Math.floor(n/10000)+'万'
+      $('fishCount').textContent=short(basketSize(d.camp))
+      $('plumes').textContent=short(d.camp.feathers)
+      document.querySelector('.wallet')!.setAttribute('aria-label',d.wood+' 原木，'+basketSize(d.camp)+' 条鱼，'+d.camp.feathers+' 彩羽')
+    }
+    if(this.second!==now()){
+      this.second=now()
+      const amount=d.camp.residents.reduce((v,_,i)=>v+production(d,i,this.second).wood,0)
+      $('yield').hidden=!amount
+      if(amount)$('yield').querySelector('b')!.textContent='收取 +'+amount
+    }
     const v=d.voyage
     const inventory=[...v.stock,v.mode,v.round,v.order,v.progress,d.fever,Math.ceil(g.horn),Math.ceil(g.spin),v.bait,g.show.firing].join()
     if(this.inventory!==inventory){
@@ -199,7 +258,8 @@ export class Hud{
     if(d.wood!==this.lastWood){
       this.lastWood=d.wood
       this.refreshShop=true
-      $('wood').textContent=d.wood<100000?d.wood.toLocaleString():Math.floor(d.wood/10000)+'万'
+      $('wood').textContent=d.wood<10000?d.wood.toLocaleString('en-US'):Math.floor(d.wood/10000)+'万'
+      $('wood').classList.toggle('compact',d.wood>=1000)
     }
     if(this.refreshShop){
       this.refreshShop=false
@@ -217,13 +277,14 @@ export class Hud{
     const guide=!d.hints||!t||d.felled>0?'':t.spot===undefined?'start':'weak'
     if(guide!==this.hint){
       this.hint=guide
-      $('guide').innerHTML=guide==='start'?icon('hand')+'右侧滑动环顾 · 按住斧头连砍':
+      if(!d.felled&&guide==='weak')$('objective').textContent='点金色木纹 · 双倍伤害'
+      else if(!d.felled)$('objective').textContent=task(d).label
+      $('guide').innerHTML=guide==='start'?icon('hand')+(matchMedia('(pointer:coarse)').matches?'右侧滑动环顾 · 按住斧头连砍':'按住鼠标或空格，连续挥斧'):
         guide==='weak'?icon('sparkle')+'点击金色木纹，伤害翻倍':''
       $('guide').className='glass '+guide
     }
     if(t){
-      const room=Math.min(112,innerWidth*.29)
-      $('tree').style.left=Math.max(room,Math.min(innerWidth-room,aim.center))+'px'
+      $('tree').style.setProperty('--aim',aim.center/innerWidth*100+'%')
     }
     const k=t?t.info.name+bonus(d.camp):''
     if(this.lastTarget!==k){
@@ -274,16 +335,48 @@ export class Hud{
     $('meter').hidden=!d.fever
     $('tips').hidden=!d.hints
   }
+  private go(to:string){
+    const g=this.game
+    if(to==='trees'||to==='animals'){
+      this.category=to==='trees'?0:2
+      this.open('atlas')
+      return
+    }
+    if(to==='shop'||to==='supplies'){this.open(to);return}
+    this.open('')
+    if(to==='house'||to==='fish'||to==='farm'||to==='captain'||to==='fire'){g.camp.open(to);return}
+    if(to==='gear'){g.camp.gear();return}
+    if(g.camp.view)g.camp.leave()
+    if(to.startsWith('tree')){
+      this.notice(g.track(Number(to.slice(4)))?'正在寻树 · 移动可取消':'暂未找到 · 砍树后等待再生')
+    }else this.notice(to==='pouch'?'点击道具图标，或按数字键 1 至 4':'按住挥斧，自动靠近下一棵树')
+  }
   private action(action:string){
     const g=this.game,d=g.data
+    if(!action.startsWith('use-'))g.audio.tap()
     const [key,arg]=action.split('-')
     const value=Number(arg)
     switch(key){
+      case 'journal':case 'medals':case 'atlas':this.open(key);return
+      case 'chapter':this.preview=value;$('drawer').scrollTop=0;this.renderPanel();return
+      case 'group':this.category=value;this.renderPanel();return
+      case 'go':this.go(arg);return
+      case 'claim':{
+        const stage=claim(d)
+        if(!stage)return
+        save(d)
+        this.open('')
+        this.update()
+        this.feedback.award(stage.name+' · 达成',stage.wood>0?'解锁 '+stage.unlock.split(' · ')[0]+'　+'+stage.wood+' 原木':'声望 +100　'+supplies[stage.item].name+' × 2',true)
+        return
+      }
       case 'close':this.open('');return
       case 'captain':g.camp.open('captain');return
       case 'use':{
         if(g.paused)return
-        if(!d.voyage.stock[value]&&!g.camp.view){this.open('supplies');return}
+        if(!d.voyage.stock[value]&&!(value===1&&d.voyage.bait||value===0&&g.spin||value===2&&g.horn||value===3&&g.show.firing)){
+          this.open('supplies');return
+        }
         const text=g.use(value)
         if(g.camp.view)g.camp.note(text)
         else this.notice(text)
@@ -320,7 +413,7 @@ export class Hud{
           if(d.wood<item.cost){this.notice('还差 '+(item.cost-d.wood)+' 原木');return}
           d.wood-=item.cost
           d.owned.push(value)
-          g.audio.pickup()
+          this.feedback.award('新工具',item.name)
         }
         d.axe=value
         this.notice('已装备'+item.name)
@@ -333,15 +426,25 @@ export class Hud{
     if(this.panel)this.renderPanel()
   }
   private open(panel:Panel){
-    if(this.panel!==panel)$('drawer').scrollTop=0
+    if(this.panel!==panel)this.game.audio.tap()
+    if(panel&&!this.panel)this.priorFocus=document.activeElement as HTMLElement
+    if(this.panel!==panel||panel==='journal')$('drawer').scrollTop=0
+    this.preview=-1
     this.panel=panel
+    document.body.classList.toggle('reading',!!panel)
+    $('haven').inert=!!panel
     this.game.pause(!!panel)
     $('overlay').hidden=!panel
-    for(const element of document.querySelectorAll<HTMLElement>('header,footer,#strike,#stick,#pouch,#order'))element.inert=!!panel
+    for(const element of document.querySelectorAll<HTMLElement>('header,footer,#strike,#stick,#pouch,#order,#journey,#yield'))element.inert=!!panel
     if(panel){
       this.renderPanel()
       $('drawer').querySelector('button')?.focus({preventScroll:true})
-    }else save(this.game.data)
+    }else{
+      if(this.game.camp.view)this.game.camp.refresh()
+      save(this.game.data)
+      this.priorFocus?.focus({preventScroll:true})
+      this.priorFocus=undefined
+    }
   }
   private options(title:string,key:'time'|'weather'|'quality',items:string[],icons?:Icon[]){
     return '<h3>'+title+'</h3><div class="options '+key+'">'+items.map((item,i)=>
@@ -350,8 +453,8 @@ export class Hud{
   private renderPanel(){
     const d=this.game.data,p=this.panel
     if(!p)return
-    const title={supplies:'道具补给',shop:'工具商店',climate:'雨林环境',settings:'游戏设置',help:'操作指引'}[p]
-    let content=''
+    const title={journal:'探索手册',atlas:'探索手册',medals:'探索手册',supplies:'道具补给',shop:'工具商店',climate:'雨林环境',settings:'游戏设置',help:'操作指引'}[p]
+    let content=isBook(p)?book(d,p,this.category,this.preview):''
     const climate=this.options('时段','time',times,timeIcons)+this.options('天气','weather',weathers,weatherIcons)
     if(p==='climate')content=climate+
       '<p>动态天气每两分钟流转一轮。雨后向河流上游寻找彩虹。</p>'+
@@ -359,7 +462,7 @@ export class Hud{
       fieldGuide.map(([name,tip],i)=>'<div class="'+(d.found.includes(i)?'found':'')+'"><b>'+name+'</b><small>'+tip+'</small></div>').join('')+'</div>'
     if(p==='settings'){
       const toggle=(text:string,key:Flag)=>`<button class="line" data-action="${key}" role="switch" aria-checked="${d[key]}">${text}<i></i></button>`
-      content=toggle('第三人称视角 · V','third')+toggle('宽银幕电影 · L','cinema')+this.options('画质','quality',quality)+climate+'<h3>声音与操作</h3>'+
+      content='<p class="saveStatus">'+(storageIssue||'进度自动保存在当前浏览器')+'</p>'+toggle('第三人称视角 · V','third')+toggle('宽银幕电影 · L','cinema')+this.options('画质','quality',quality)+climate+'<h3>声音与操作</h3>'+
         toggle('全部声音','sound')+toggle('雨林环境音','ambient')+toggle('震动与慢镜','shake')+toggle('闪电亮光','flashes')+toggle('操作提示','hints')+
         '<button data-action="help" class="line">操作指引 '+icon('help')+'</button>'
     }
@@ -388,11 +491,12 @@ export class Hud{
         }).join('')+'</div><p>点击价格解锁并装备。范围内的其他树木受到一半伤害，向上取整。</p>'
     }
     if(p==='help')content=`<h3>砍伐与收集</h3>
+       <p>点左上方的指南针或按 G 打开探索手册。完成章节后回来领奖，解锁追踪、共生和大师挑战。</p>
        <p>点树干选树，点击或按空格挥斧。按住屏幕、空格或右侧斧头可连续砍伐并自动靠近下一棵树。树倒下后，原木会自动飞入背包。树桩会重新生长。</p>
        <h3>双倍暴击</h3>
        <p>第一斧会露出金色木纹。点中木纹，或等光圈收拢发亮时挥斧，伤害翻倍。按住连砍也能触发暴击。寻找金色树干的黄金古树，可获得 42 原木。</p>
        <h3>雨林图鉴</h3><p>在右上角雨林环境中查看已发现的动物。惊起鸟群有机会掉落幸运彩羽，自动拾取可得 3 原木。</p>
-       <h3>河畔营地</h3><p>按 E 与附近场地互动，C 打开木屋。按 F 或点钓鱼，未建栈桥也能在河岸垂钓。点水面、抛竿按钮或按空格抛竿，看到金圈再按住或连点收线。张力过高时松一下，松得太久鱼儿会逃走。按 WASD、Esc 或点返回雨林可离开钓位。渔获可售出、放养、喂食或建造。收起面板后点击伙伴可抚摸。</p>
+       <h3>河畔营地</h3><p>按 E 与附近场地互动，C 打开木屋。按 F 或点钓鱼，未建栈桥也能在河岸垂钓。点水面、抛竿按钮或按空格抛竿，看到金圈再按住或连点收线。张力过高时松一下，松得太久鱼儿会逃走。按 WASD、Esc 或点返回雨林可离开钓位。渔获可售出、放养、喂食或建造。收起面板后点伙伴可抚摸，也可在养殖面板逐个照料。</p>
        <h3>围炉休憩</h3><p>木屋升到三级，靠近栈桥按 E 或在营地选择篝火。烤鱼后每棵树多得 4 原木，持续 5 棵。休憩期间可切换机位，离开时恢复原时段。</p>
        <h3>探索雨林</h3>
        <p>按 V 切换第一或第三人称。按 L 开关宽银幕电影，设置中可关闭震动与慢镜。W A S D 移动，方向键环顾，J 和 K 左右转身。鼠标左右键拖动可转向，轻点右键或按 P 锁定鼠标，Esc 释放。滚轮缩放。手机左手用摇杆移动，右手滑动环顾。营地按 X 回正视角。</p>
@@ -404,10 +508,12 @@ export class Hud{
        <button class="done" data-action="close">继续砍伐</button>`
     const active=(document.activeElement as HTMLElement)?.dataset.action
     const scroll=$('drawer').scrollTop
-    $('drawer').className=p
+    $('drawer').className=p+(isBook(p)?' book':'')
     $('drawer').setAttribute('aria-label',title)
     $('drawer').innerHTML=`<div class="heading"><h2>${title}</h2><button data-action="close" aria-label="关闭">${icon('close')}</button></div>${content}`
     $('drawer').scrollTop=scroll
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      $('drawer').animate([{opacity:.65,translate:'0 5px'},{opacity:1,translate:'none'}],150)
     if(active)$('drawer').querySelector<HTMLButtonElement>('[data-action="'+active+'"]')?.focus({preventScroll:true})
   }
 }

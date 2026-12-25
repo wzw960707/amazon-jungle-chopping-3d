@@ -18,6 +18,10 @@ const light=[
 export class World{
   scene=new T.Scene()
   private flow={value:0}
+  private impact={value:new T.Vector3(0,0,-10)}
+  splash(point:T.Vector3){
+    if(this.weather.quality)this.impact.value.set(point.x,point.z,this.flow.value)
+  }
   private wind={value:0}
   trees=land(this.scene,this.wind,this.flow)
   sun=new T.DirectionalLight()
@@ -51,7 +55,7 @@ export class World{
     this.scene.add(this.sun,this.hemi)
     this.sun.layers.enable(1);this.hemi.layers.enable(1)
     const rnd=seed(56)
-    this.scene.add(stream(this.flow,this.sky,this.power,this.rainfall))
+    this.scene.add(stream(this.flow,this.sky,this.power,this.rainfall,this.impact))
     waterfall(this.scene,this.sky)
     this.shine=new T.Sprite(new T.SpriteMaterial({map:glow,color:0xfff097,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false}))
     this.shine.position.set(-3.54,3.66,-5.82)
@@ -100,7 +104,6 @@ export class World{
     this.sun.position.set(l.x,l.y,l.z)
     this.illuminate()
     renderer.toneMapping=T.ACESFilmicToneMapping
-    renderer.toneMappingExposure=this.night?1.14:1.02
     renderer.outputColorSpace=T.SRGBColorSpace
     this.sky.uniforms.sun.value.copy(this.sun.position).normalize()
     this.sky.uniforms.night.value=this.night?1:0

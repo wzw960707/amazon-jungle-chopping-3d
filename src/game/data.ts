@@ -1,3 +1,4 @@
+import {readJournal,restoreStart,type Journal} from './journal'
 import {readVoyage,type Voyage} from './voyage'
 import {readCamp,type CampData} from '../camp/state'
 export const species = [
@@ -32,10 +33,12 @@ export const AUTO=5
 export const quality = ['流畅','均衡','高清']
 export const CUT = 1.26
 export interface Save {
+  journal:Journal
   voyage:Voyage
   camp:CampData
   wood: number
   pending: number
+  pendingFeather:boolean
   felled: number
   critical: number
   golden: number
@@ -55,11 +58,28 @@ export interface Save {
   quality: number
 }
 const key = 'amazon-forest-save-1'
+let snapshot:string|null=null
+let recoveryNeeded=false
+export let storageIssue=''
 export function load(): Save {
-  const initial: Save = {voyage:readVoyage(),camp:readCamp(),wood:0,pending:0,found:[],felled:0,critical:0,golden:0,owned:[0],axe:0,cinema:false,third:false,fever:false,sound:true,ambient:true,
-    shake:true,hints:true,time:0,weather:AUTO,flashes:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:innerWidth < 700 || navigator.hardwareConcurrency<=2 ? 1 : 2}
+  storageIssue=''
+  recoveryNeeded=false
+  const initial: Save = {journal:readJournal(),voyage:readVoyage(),camp:readCamp(),wood:0,pending:0,pendingFeather:false,found:[],felled:0,critical:0,golden:0,owned:[0],axe:0,cinema:false,third:false,fever:false,sound:true,ambient:true,
+    shake:!matchMedia('(prefers-reduced-motion: reduce)').matches,hints:true,time:0,weather:AUTO,flashes:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:innerWidth < 700 || navigator.hardwareConcurrency<=2 ? 1 : 2}
   try {
-    const data = JSON.parse(localStorage.getItem(key) || '{}')
+    snapshot=localStorage.getItem(key)
+    let data
+    try{
+      data=JSON.parse(snapshot??'{}')
+      if(!data||typeof data!=='object'||Array.isArray(data))throw new Error()
+    }catch{
+      // Keep the unreadable file for recovery before initializing a fresh game.
+      recoveryNeeded=true
+      localStorage.setItem(key+'-recovery',snapshot!)
+      recoveryNeeded=false
+      storageIssue='旧存档无法读取，已备份原始记录'
+      return initial
+    }
     for (const k of Object.keys(initial) as (keyof Save)[]) {
       if (typeof initial[k]==='boolean' && typeof data[k]==='boolean') Object.assign(initial,{[k]:data[k]})
     }
@@ -68,16 +88,37 @@ export function load(): Save {
     if(Number.isSafeInteger(data.pending)&&data.pending>0&&Number.isSafeInteger(initial.wood+data.pending))
       initial.wood+=data.pending
     if(Array.isArray(data.found))initial.found=[0,1,2,3,4,5,6].filter(i=>data.found.includes(i))
+    initial.journal=readJournal(data.journal,initial.golden)
     initial.camp=readCamp(data.camp)
+    if(initial.pendingFeather&&Number.isSafeInteger(data.pending)&&data.pending>=3)initial.camp.feathers++
+    initial.pendingFeather=false
     initial.voyage=readVoyage(data.voyage)
     if(initial.voyage.mode)initial.fever=false
     if (Array.isArray(data.owned)) initial.owned=axes.map((_,i)=>i).filter(i=>!i || data.owned.includes(i))
+    restoreStart(initial,data.journal?.start)
     if (initial.owned.includes(data.axe)) initial.axe=data.axe
     for (const [k,choices] of [['time',times],['weather',weathers],['quality',quality]] as const)
       if (Number.isInteger(data[k]) && choices[data[k]]) initial[k]=data[k]
-  } catch { /* Private browsing can disable storage. */ }
+  } catch { storageIssue='存储不可用，进度仅保留到本页关闭' }
   return initial
 }
+export let revision=0
 export function save(data:Save){
-  try { localStorage.setItem(key,JSON.stringify(data)) } catch { /* Keep playing in memory. */ }
+  revision++
+  try {
+    // A background tab must not overwrite a newer save when it regains focus.
+    if(localStorage.getItem(key)!==snapshot){
+      storageIssue='其他页面已更新进度，请刷新载入最新存档'
+      return
+    }
+    if(recoveryNeeded){
+      localStorage.setItem(key+'-recovery',snapshot!)
+      recoveryNeeded=false
+      storageIssue='旧存档无法读取，已备份原始记录'
+    }
+    const next=JSON.stringify(data)
+    if(next!==snapshot)localStorage.setItem(key,next)
+    snapshot=next
+    if(storageIssue.startsWith('存储'))storageIssue=''
+  } catch { storageIssue='存储不可用，进度仅保留到本页关闭' }
 }

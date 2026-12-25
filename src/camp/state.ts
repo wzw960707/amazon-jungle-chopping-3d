@@ -27,6 +27,7 @@ export interface CampData{
   caught:number[]
   slots:number
   residents:Resident[]
+  petUntil:number[]
   fruit:number
   meals:number
   feathers:number
@@ -41,13 +42,24 @@ export function readCamp(value?:Partial<CampData>|null):CampData{
   const list=(v?:number[])=>fish.map((_,i)=>count(v?.[i]))
   const residents:Resident[]=[]
   const t=now()
+  const petUntil=Array.from({length:pets.length+fish.length},(_,i)=>count(value?.petUntil?.[i],t+24))
   if(Array.isArray(value?.residents))for(const r of value.residents){
     if(residents.length>=slots)break
     if(!r||!Number.isInteger(r.kind)||r.kind<0||r.kind>=pets.length+fish.length)continue
-    residents.push({kind:r.kind,last:count(r.last,t)||t,fed:count(r.fed,t+240),pet:count(r.pet,t+30)})
+    if(residents.some(o=>o.kind===r.kind))continue
+    petUntil[r.kind]=Math.max(petUntil[r.kind],count(r.pet,t+24))
+    residents.push({kind:r.kind,last:count(r.last,t)||t,fed:count(r.fed,t+240),pet:petUntil[r.kind]})
   }
-  return {level,slots,residents,meals:count(value?.meals,30),gear:count(value?.gear,2),basket:list(value?.basket),caught:list(value?.caught),
+  const basket=list(value?.basket),caught=list(value?.caught)
+  for(let i=0;i<fish.length;i++)caught[i]=Math.max(caught[i],basket[i]+residents.filter(r=>r.kind===i+4).length)
+  return {level,slots,residents,petUntil,meals:count(value?.meals,30),gear:count(value?.gear,2),basket,caught,
     fruit:value?count(value.fruit):3,feathers:count(value?.feathers)}
+}
+// A partner can return to the basket or the forest without resetting its gift timer.
+export function petPartner(c:CampData,r:Resident,t=now()){
+  if(t<c.petUntil[r.kind])return false
+  c.petUntil[r.kind]=r.pet=t+24
+  return true
 }
 export function nextBuild(level:number){
   const name=buildings[level]?.[0]??'生态工坊 '+(level-2)+' 级'

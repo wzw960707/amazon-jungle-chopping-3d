@@ -15,6 +15,11 @@ export class ForestCache{
   weather(cover:number,clear:number,flash:number){
     this.climate.set(cover,clear,flash)
   }
+  invalidate(){
+    this.key=''
+    this.target.dispose()
+    this.screen.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose()})
+  }
   private fixed=new T.PerspectiveCamera()
   constructor(){
     const mat=new T.ShaderMaterial({

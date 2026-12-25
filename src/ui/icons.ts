@@ -1,4 +1,10 @@
 const shapes={
+  tree:'<path d="M12 22v-9m-4 9h8M6 17a4 4 0 0 1-1-8 5 5 0 0 1 4-5 4 4 0 0 1 7 1 5 5 0 0 1 3 6 3 3 0 0 1-1 6M8 10l4 4 4-4"/>',
+  fish:'<path d="M2 12q8-12 15 0-7 12-15 0Zm15 0 5-6v12ZM7 11h.3M10 7 8 4l6 2"/>',
+  paw:'<path d="M6 15Q12 5 18 15q4 7-3 5l-3-1-3 1q-7 2-3-5Z"/><ellipse cx="4" cy="10" rx="1.5" ry="2.1"/><ellipse cx="20" cy="10" rx="1.5" ry="2.1"/><ellipse cx="9" cy="5.5" rx="1.6" ry="2.4"/><ellipse cx="15" cy="5.5" rx="1.6" ry="2.4"/>',
+  house:'<path d="M2 12 12 3l10 9M5 10v10h14V10M10 20v-6h4v6"/>',
+  feather:'<path d="M3 21 16 8M6 18V12L15 3Q23 1 21 9L16 14H12L13 15L10 18Z"/>',
+  medal:'<circle cx="12" cy="9" r="7"/><path d="m8 15-2 7 6-3 6 3-2-7M12 6v6M9 9h6"/>',
   view:'<path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M7 17q5-8 10 0"/><circle cx="12" cy="9" r="3"/>',
   storm:'<path d="M6 15A5 5 0 0 1 6 5a6 6 0 0 1 11 2 4 4 0 1 1 1 8M13 10l-4 6h5l-4 6"/>',
   rainbow:'<path d="M2 18a10 10 0 1 1 20 0M5 18a7 7 0 1 1 14 0M8 18a4 4 0 1 1 8 0"/>',

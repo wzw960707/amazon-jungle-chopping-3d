@@ -290,7 +290,7 @@ export class Tree {
     this.band.geometry.dispose()
     this.band.geometry=this.notch()
   }
-  tick(dt:number,player:Vec){
+  tick(dt:number,player:Vec,grove?:Tree[]){
     this.timer+=dt
     if(this.state==='alive'){
       this.hit=Math.max(this.hit-dt,0)
@@ -313,7 +313,10 @@ export class Tree {
       // Reserve full clearance before sprouting, even while the player is in camp.
       if(this.timer>10&&player.distanceToSquared(this.pos)>(this.r+.94)**2){
         this.state='growing';this.timer=0
-        const rare=this.original.length>0&&Math.random()<.19
+        // Preserve a normal specimen of each kind and bring gold back if the last one fell.
+        const other=grove?.some(t=>t!==this&&t.kind===this.kind&&!t.gold)
+        const scarce=grove&&!grove.some(t=>t!==this&&t.gold&&(t.state==='alive'||t.state==='growing'))
+        const rare=this.original.length>0&&other!==false&&(scarce||Math.random()<.19)
         if(this.gold!==rare){this.gold=rare;this.gild()}
         this.pulse=0
         this.spot=undefined

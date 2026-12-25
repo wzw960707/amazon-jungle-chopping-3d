@@ -1,3 +1,4 @@
+import {baitCatch} from '../game/journal'
 import * as T from 'three'
 import {Batch,V,PI,TAU,sin,cos,unlit,polar} from '../world/geo'
 import type {World} from '../world/world'
@@ -187,7 +188,7 @@ export class Fishing{
       // Early taps during the cast, wait or lift don't consume another bait
       // or pull an empty hook out of the water.
       if(this.data.voyage.bait){
-        this.index=Math.random()<(this.world.night?.46:.31)?4:3
+        this.index=baitCatch(this.data,this.world.night)
         this.data.voyage.bait=false
         save(this.data)
       }else this.index=chooseFish(c,this.world.weather.rain,this.world.night)
@@ -200,6 +201,7 @@ export class Fishing{
     }
   }
   private splash(){
+    this.world.splash(this.hook)
     this.waveCenter.copy(this.hook).setY(-.091)
     this.spray=0
   }
@@ -250,7 +252,13 @@ export class Fishing{
           this.progress=1
           this.liftStart.copy(this.hook)
           this.set('lift');this.splash();this.audio.splash(true)
+          // Settle on the successful pull. Leaving or reloading during the
+          // presentation must never lose a fish or credit the next order.
+          c.basket[this.index]++;c.caught[this.index]++
+          record(this.data.voyage,'fish',this.index)
+          save(this.data)
           this.onLift(this.index)
+          this.onCatch(this.index)
         }
         break
       }
@@ -258,10 +266,7 @@ export class Fishing{
         this.tension=1-.58*smooth(e,0,.85)
         if(e>=.88){
           this.set('caught')
-          c.basket[this.index]++;c.caught[this.index]++
-          record(this.data.voyage,'fish',this.index)
-          save(this.data)
-          this.audio.confirm();this.onCatch(this.index)
+          this.audio.confirm()
         }
         break
       default:this.tension=0

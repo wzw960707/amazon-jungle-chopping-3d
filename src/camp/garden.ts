@@ -84,6 +84,21 @@ export class Garden{
       this.models.get(entry.kind)!.visible=true
     }
   }
+  pick(x:number,y:number,camera:T.Camera){
+    const center=new V()
+    let best=-1,distance=Math.max(38,Math.min(innerWidth,innerHeight)*.095)
+    this.data.residents.forEach(({kind},i)=>{
+      const obj=this.models.get(kind)
+      if(!obj?.visible)return
+      obj.getWorldPosition(center)
+      if(kind<4)center.y+=kind===0?.28:.17
+      center.project(camera)
+      if(center.z<0||center.z>1)return
+      const pixels=Math.hypot((1+center.x)*innerWidth/2-x,(1-center.y)*innerHeight/2-y)
+      if(pixels<distance){distance=pixels;best=i}
+    })
+    return best
+  }
   petTarget(v:T.Vector3){
     const obj=this.models.get(this.chosen)
     if(!obj?.visible||this.elapsed>1.45)return false

@@ -229,7 +229,7 @@ export class Animals{
       if(!call&&!landing&&!this.prize.visible&&t>this.cooldown&&Math.random()<.38){
         this.cooldown=t+9
         this.prize.visible=true;this.origin.copy(b.root.position)
-        this.fall=0;this.data.pending+=3;save(this.data)
+        this.fall=0;this.data.pendingFeather=true;this.data.pending+=3;save(this.data)
       }
       call=true
       this.fly(b,t,true)
@@ -240,7 +240,7 @@ export class Animals{
     this.audio.horn()
   }
   private collectPrize(){
-    this.prize.visible=false;this.data.pending-=3;this.data.wood+=3
+    this.prize.visible=false;this.data.pendingFeather=false;this.data.pending-=3;this.data.wood+=3
     this.data.camp.feathers++
     save(this.data);this.audio.pickup();this.onFind(0,true)
   }
