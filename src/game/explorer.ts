@@ -209,7 +209,12 @@ export class Chase{
   follow(camera:T.PerspectiveCamera,p:Vec,yaw:number,trees:Tree[],dt:number,focus?:Tree){
     const forward=sin(yaw),right=cos(yaw),portrait=camera.aspect<.8
     const shoulder=portrait?.83:1.26,distance=portrait?3.61:3.18
-    const d=this.boom.set(shoulder*right-distance*forward,0,shoulder*forward+distance*right)
+    // Orbit vertically about the explorer's shoulders. Keep the boom above
+    // the ground when looking into the canopy.
+    const pitch=camera.rotation.x
+    const lift=Math.max(-1.24,.71-distance*sin(pitch))
+    const back=distance*cos(pitch)
+    const d=this.boom.set(shoulder*right-back*forward,0,shoulder*forward+back*right)
     const length=d.length()
     d.normalize()
     let limit=length
@@ -229,7 +234,7 @@ export class Chase{
     camera.getWorldDirection(this.aim).multiplyScalar(this.distance).add(camera.position)
     this.aim.x+=right*.26;this.aim.z+=forward*.26
     camera.position.addScaledVector(d,this.reach*length)
-    camera.position.y+=1.11+.58*(1-this.reach)
+    camera.position.y+=lift*this.reach+.58*(1-this.reach)
     camera.lookAt(this.aim)
     return true
   }

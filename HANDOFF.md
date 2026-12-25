@@ -1,3 +1,42 @@
+# 雨林 3D · 自由视角、张力钓鱼与材质升级已完成
+
+## 当前总目标与验收标准
+在不破坏现有砍树、营地、旧存档、相对部署和低画质降级的前提下，完成三项玩家痛点修复：桌面与手机可顺滑自由视角，第一/第三人称和钓鱼状态均可环顾；钓鱼拥有可见鱼竿、分段抛物线鱼线、鱼群试探/猛咬/挣扎/出水入篓和张力手感；雨林场景加入本地程序化材质、水体反光/水沫、天空层次、植被与营地光影，HUD 更克制。验收标准是 `npx tsc --noEmit`、`npm run build` 通过，生产预览用 Playwright + Chromium 实测桌面拖动/Pointer Lock/键盘旋转、第一/第三人称砍树、手机右侧视角与左摇杆、钓鱼全流程及零控制台错误，并输出截图与日志。
+
+## 已完成改动清单
+- [x] 1. 输入与相机。重写 `src/game/input.ts` 的左右键拖动、触摸右侧视角/左侧摇杆、Pointer Lock、键盘辅助旋转和事件隔离。改 `src/game/game.ts` 统一第一/第三人称/营地钓鱼的 yaw/pitch，避免 `Camp.camera()` 覆盖手动视角，保留砍树轻点与拖动的区分。更新 `src/ui/hud.ts`、`src/ui/style.css` 提供锁定提示与简洁操作引导。
+- [x] 2. 沉浸钓鱼。扩展 `src/camp/fishing.ts` 为分段曲线鱼线、鱼竿弯曲、浮漂入水涟漪、鱼群靠近/试探/咬钩/挣扎、按住或连点收线、张力 UI 和出水展示。更新 `src/camp/camp.ts`、`camp.css` 与音效反馈，保留鱼篓和旧存档字段兼容。
+- [x] 3. 画面质感。新增本地 Canvas 程序化材质工具并接入树皮、地面、岩石、木屋与水体，使用 `map`/`bumpMap`/`roughnessMap`、ACESFilmicToneMapping、动态水波和岸边水沫。补天空穹顶/云层/远山层次、营地暖光和粒子，低画质只减少动态层与贴图开销。
+- [x] 4. 验证与交付。补本地中文字库，运行类型、构建、生产预览 Playwright 双端实玩和截图，检查旧档、`base: './'`、离线资源、失败请求与控制台，阶段性结果持续更新本文件。
+
+## 本轮进展与实测
+- 接手时已有 12 个改动文件与未跟踪的 src/world/materials.ts。基线类型通过，但方向键退出钓鱼，营地污染伐木朝向，鱼线与旋转后的竿尖分开，候鱼靠近每帧被重置，张力没有收线玩法，Batch 缺少贴图坐标。
+- 输入阶段已统一 Input.lookDelta(dt)、Game.move 和 applyCampLook，Chase.follow 随俯仰调整肩位。鼠标左右拖动、右键轻点或 P 锁定、方向键环顾、J/K 转向，手机左摇杆和右侧滑动，营地 X 回正。保留左键连续砍伐。输入接口切换后 tsc 报旧 dx/dy/ lookX/Y 引用，接入 Game 后 npm run build 和生产桌面 slide 通过。新增 tests/chop-fish.cjs look 观察 WebGL 视角，首次 viewMatrix 被着色器优化掉，改为观察固定朝向水面的 modelViewMatrix。
+
+- src/camp/fishing.ts 改为候鱼、试探、咬钩、张力收线、出水和入篓。竿身弯曲与分段鱼线共用竿尖，渔获只在出水后记一次。src/camp/camp.ts、camp.css 和 src/audio/forest.ts 接入按住、连点、双条反馈与收线音效。npx tsc --noEmit 通过。两个浏览器脚本已更新操作方式。
+- src/world/{geo,materials,world,land,tree,light}.ts 与 src/camp/lodge.ts 加入批量几何局部 UV、五种本地材质、分档细节、天气天空、山脊、水面高光和沿岸水沫。src/game/{cache,cinema}.ts 补全离屏色调映射。src/ui/jungle.woff2 重建后 688 个可打印字符和全角空格无缺失。
+
+## 已运行验证与真实结果
+- npx tsc --noEmit、npm run build、git diff --check 成功，Vite 7.3.8 构建 40 个模块。无外链，入口使用 ./assets/。/tmp/amazon-test 下 env/bin/python font-complete.py 仅报告换行符，full-chars.py 和 font-final.py 确认 36 份 TS/CSS/HTML 用到的 688 个字符和其中 585 个中文字及相关标点均无缺失。
+- 生产预览运行 tests/chop-fish.cjs desktop 和 phone 均 PASS。桌面 1120×700，触屏模拟 390×844，流畅档。双端各捕获 3 条鱼，误点和超时不入账，重抛、按住水面、按住空格或按钮、连点收线、鱼篓图鉴、退出与刷新通过。桌面咬钩中查鱼篓 5.1 秒，收起后继续钓鱼通过。第一和第三人称各砍倒 3 棵，耐久 6 → 5 → 3，桌面原木分别 +55、+58，触屏 +61、+58。四组 pending 均归零。无页面异常、控制台错误或警告、失败和外部资源请求。
+- 桌面 look 实测左右拖动无损耐久，右键锁定，方向键长按，钓鱼第一和第三人称环顾与回正，回雨林朝向恢复。无头 Chromium 会把 CDP 绝对坐标鼠标事件回移至原点，首轮等待目标离屏超时。修订用例以真实右键进入 Pointer Lock，断言锁定对象为画布，在锁定中派发含相对位移的 DOM mousemove，再以 Esc 退出。通过观测 WebGL 水面矩阵确认实际画面转向。未改游戏对象、时钟或绘制逻辑。
+- tests/adventure.cjs desktop 和 phone 均 PASS。旧档 196 + 4 补发为 200，切换视角、旧工具首击、图腾、号角、悬赏、升级木屋、金饵、码头钓稀有鱼、烤鱼、机位、烟花和重载均通过。file:// 非缓存路径 offline-test.cjs 的 9 + 8 补发为 17、升级后剩 1、耐久 6 → 4 通过。lens.cjs 模拟 4 核均衡档夜间景深、营火及退出后砍伐通过。
+
+- 触屏 look 首轮回正失败。通过追踪移动浏览器事件，确认大幅滑动后立刻点按钮可能只有 pointerdown 和 pointerup，没有 click。src/camp/camp.ts 对回正和视角按钮使用触摸松开判定并去重。tests/chop-fish.cjs look 改为等待两帧实际提交，记录回正前后方向。最终触屏双指摇杆和转向、第一和第三人称、两种钓鱼视角回正、退出还原均通过。两个钓位视角的回正矩阵方向分量与滑动前相同。
+- 生产布局检查第一次在 667×375 测到钓鱼入口和树木耐久条重叠 1 像素。调整 src/camp/camp.css 的窄横屏入口图标后，320×568 到 1280×800 共十组尺寸的雨林与钓鱼控件均无越界重叠。最后一次触摸事件调整后重新运行类型检查、构建、触屏 look、双端完整砍树钓鱼流程及单文件回归。主 JS 302.16 kB，最大引擎分包 324.29 kB。
+- 本次产物为 dist/ 和 /mnt/data 下的 amazon-forest.html、amazon-pages.zip、amazon-source.zip、amazon-validation.zip。验收包包含 17 张真实渲染截图及 15 份日志，已校验尺寸、像素对比度和 ZIP 完整性。源包与工作区、发布包与 dist 按文件比对，站点相对链接和单文件内嵌资源由 /tmp/amazon-test/check-delivery.py 检查。临时脚本仅用于本机验收。
+
+## 下一步
+本轮验收已完成，无待修复的自动测试失败。可在支持 WebGL 2 的浏览器里直接打开 /mnt/data/amazon-forest.html。部署时解压 amazon-pages.zip，保持 index.html 与 assets 同级。
+- 键鼠可拖动左右键环顾，右键轻点或 P 锁定，Esc 释放。WASD 移动，方向键环顾，V 切换人称。手机左侧摇杆移动，右侧滑动环顾。轻点树干、点金色木纹或按住斧头连砍。
+- F 直达钓位，未建栈桥可在岸边钓鱼。点击水面、按钮或空格抛竿，等金圈出现再按住或连点收线。黄条转红时松一下可恢复速度，绿条显示收线进度。按 X 或点回正找回浮漂。查鱼篓会暂停钓鱼，退出钓位可用 WASD、Esc 或返回雨林。
+- 复测可运行 npm run preview -- --port 4180，在有 Playwright 和 Chromium 的环境执行 node tests/chop-fish.cjs desktop、node tests/chop-fish.cjs phone。追加 look 测相机、追加 slide 测绕树。node tests/adventure.cjs desktop 或 phone 测旧档与营地。可设置 CHROMIUM_PATH、NODE_PATH、SHOTS。在本机可先 source /tmp/amazon-test/realenv。
+
+## 关键约束与已排雷结论
+保留 vite.config.js 的 base: './'、纯本地资源、amazon-forest-save-1 的 pending 补发、ForestCache 和原主循环。站点和离线文件各自存档。低档使用较小颜色贴图并减少细节层，水面、角色和钓鱼仍动态绘制。改文案后须补全 src/ui/jungle.woff2，改源码后需重新构建和打包。单核 SwiftShader 渲染速度不足以代表实际硬件，手机为 Chromium 触屏模拟，未检验实体手机长时帧率、温升及真人听感。以下分隔线后为历史记录，钓鱼操作以本节为准。
+
+---
+
 # 雨林实玩修复 · 砍树与钓鱼已完成
 
 ## 当前总目标与验收标准

@@ -57,6 +57,8 @@ export class Game {
   onEvent=(_kind:'hit'|'collect'|'fever'|'fall'|'critical'|'rank'|'rare',_value:number)=>{}
   private yaw=0
   private pitch=-.13
+  private campYaw=0
+  private campPitch=0
   private step=0
   private swing=-1
   private struck=false
@@ -71,8 +73,6 @@ export class Game {
   private precise?:Tree
   private critical=false
   private lock?:Tree
-  private glanceX=0
-  private glanceY=0
   private stride=0
   private contact=new V()
   private velocity=new V()
@@ -114,7 +114,21 @@ export class Game {
     this.director.stop()
     this.slow=0
     this.hands.scene.visible=!active
+    this.centerView()
     this.dirty=true
+  }
+  centerView(){
+    this.campYaw=this.campPitch=0
+    this.director.stop()
+  }
+  applyCampLook(target:T.Vector3){
+    const cam=this.camera
+    cam.lookAt(target)
+    // Rotate from the chosen eye position, without orbiting under the bank
+    // or changing the player's heading back in the forest.
+    const base=cam.rotation.x
+    this.campPitch=clamp(this.campPitch,-1.42-base,1.42-base)
+    cam.rotation.set(base+this.campPitch,cam.rotation.y-this.campYaw,0,'YXZ')
   }
   get tool(){return axes[this.data.axe]}
   get frenzy(){return this.feverTime>0}
@@ -218,14 +232,22 @@ export class Game {
   }
   private move(dt:number){
     const input=this.input,trees=this.world.trees
-    const pressed=(a:string,b:string)=>+(input.keys.has(a)||input.keys.has(b))
-    this.yaw+=input.dx
-    this.pitch=clamp(this.pitch-input.dy,-.83,.88)
-    const right=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')+input.stickX
-    const forward=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')-input.stickY
-    const turning=input.dx||input.dy
+    const look=input.lookDelta(dt)
+    const turning=look.x||look.y
+    if(turning){
+      this.dirty=true
+      this.director.stop()
+    }
+    if(this.camp.view){
+      this.campYaw=angle(this.campYaw+look.x)
+      this.campPitch-=look.y
+      return 0
+    }
+    this.yaw=angle(this.yaw+look.x)
+    this.pitch=clamp(this.pitch-look.y,-1.18,1.32)
+    const right=+input.keys.has('KeyD')-Number(input.keys.has('KeyA'))+input.stickX
+    const forward=+input.keys.has('KeyW')-Number(input.keys.has('KeyS'))-input.stickY
     const manual=right||forward||turning
-    input.dx=input.dy=0
     this.wait=Math.max(0,this.wait-dt)
     const walking=this.velocity.set(right,0,-forward).clampLength(0,1).applyAxisAngle(this.axis,-this.yaw)
     const press=input.press
@@ -242,7 +264,7 @@ export class Game {
       this.requested=this.precise=undefined
       this.queued=false
     }
-    if(manual||press)this.director.stop()
+    if(right||forward||press)this.director.stop()
     const attack=this.queued||input.held
     const winding=this.swing>=0&&!this.struck
     const previous=this.auto
@@ -402,7 +424,7 @@ export class Game {
       const cycle=1/(this.tool.speed*(this.frenzy?2:1))+(this.frenzy?.022:.046)
       this.target.pulse=(this.target.pulse+dt/(cycle*2))%1
     }
-    const speed=this.camp.view?0:this.move(dt)
+    const speed=this.move(dt)
     if(this.swing>=0){
       this.swing+=dt*this.tool.speed*(this.frenzy?2:1)
       if(!this.struck&&this.swing>=.49){
@@ -448,10 +470,8 @@ export class Game {
     const bob=sin(this.step)*speed
     this.camera.position.copy(this.player)
     this.camera.position.y=1.66+sin(this.time*1.68)*.009+bob*.039+sin(this.time*109)*tremor
-    this.glanceX+=(this.input.lookX-this.glanceX)*dt*7
-    this.glanceY+=(this.input.lookY-this.glanceY)*dt*7
-    this.camera.rotation.set(this.pitch-this.glanceY+cos(this.time*72)*tremor*.23,
-      -this.yaw-this.glanceX+sin(this.time*88)*tremor*.16,sin(this.time*97)*tremor*.2+bob*.009,'YXZ')
+    this.camera.rotation.set(this.pitch+cos(this.time*72)*tremor*.23,
+      -this.yaw+sin(this.time*88)*tremor*.16,sin(this.time*97)*tremor*.2+bob*.009,'YXZ')
     const fov=62+this.input.zoom-(this.cinematic?5:0)+(this.frenzy?5:0)+(innerWidth<innerHeight?7:0)
     const actor=this.explorer
     if(this.camp.view){

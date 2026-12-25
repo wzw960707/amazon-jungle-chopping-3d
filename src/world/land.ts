@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Batch, V, polar, seed, tint, TAU, sin, shade, type Vec } from './geo'
 import { blooms, bush, calathea, fern, palm, vine } from './plants'
 import { Tree } from './tree'
+import { surfaceMaterial } from './materials'
 
 export function bank(z:number){return -4.26+sin(z*.49)*.66 + Math.max(0,z*.44)}
 const path=(x:number,z:number)=>Math.min(Math.abs(x-1.9*sin(-z*.62)),Math.hypot(x,z)*.47,Math.hypot(x*.24,z-1.02))
@@ -36,7 +37,7 @@ function ground(scene:T.Scene){
     g.tri(p,p.clone().add(polar(a,l)),p.clone().add(polar(a+2,l*.49)),col)
     if(i%6===0)g.ball(p,l*.54,l*.27,l*.42,tint(0x98866d,.67+rnd()*.6),a,true)
   }
-  scene.add(g.mesh(undefined,false))
+  scene.add(g.mesh(surfaceMaterial('earth'),false))
 }
 export function land(scene:T.Scene){
   ground(scene)
@@ -149,8 +150,8 @@ export function land(scene:T.Scene){
     bush(forest,p.clone().add(new V(0,-1.81,0)),1.57,rnd)
   }
   // Draw the distant canopy last, after opaque trunks have filled depth.
-  scene.add(rocks.mesh(),forest.mesh())
-  plants.tiles(scene,7,navigator.hardwareConcurrency>2)
+  scene.add(rocks.mesh(surfaceMaterial('rock')),forest.mesh(surfaceMaterial('leaf')))
+  plants.tiles(scene,7,navigator.hardwareConcurrency>2,0,surfaceMaterial('leaf'))
   grasses.tiles(scene,8,false)
   distant.tiles(scene,9,false,3)
   return trees

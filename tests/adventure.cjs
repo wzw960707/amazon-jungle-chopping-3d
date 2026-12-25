@@ -119,11 +119,16 @@ async function play(){
     if(phone)await camp('cast')
     else await page.keyboard.press('Space')
     await page.waitForSelector('.bite',{state:'attached'})
+    const session=await page.context().newCDPSession(page)
     if(phone){
       const b=await page.locator('[data-do=cast]').boundingBox()
-      await page.touchscreen.tap(b.x+b.width/2,b.y+b.height/2)
-    }else await page.keyboard.press('Space')
+      await session.send('Input.dispatchTouchEvent',{type:'touchStart',
+        touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2,id:1}]})
+    }else await page.keyboard.down('Space')
+    await page.waitForSelector('.reel')
     await page.waitForSelector('.caught')
+    if(phone)await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    else await page.keyboard.up('Space')
     const fish=await saved()
     assert.ok(fish.camp.caught.slice(3).includes(1))
     assert.equal(fish.voyage.bait,false)

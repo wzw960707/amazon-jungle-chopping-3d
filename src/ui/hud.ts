@@ -57,13 +57,17 @@ export class Hud{
       <button id="strike" aria-label="挥斧，按住连砍" data-action="strike">${toolIcon(0)}</button>
       <footer>
         <button class="glass" id="gear" data-action="shop"></button>
-        <div id="tips"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</span><span>${icon('mouse')} 按住连砍</span><span><kbd>空格</kbd> 挥斧</span></div>
+        <div id="tips"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</span><span class="look-tip">${icon('mouse')} 拖动环顾 · 右键锁定</span><span><kbd>空格</kbd> 挥斧</span></div>
         <div class="actions">
           <button class="circle glass" aria-label="操作指引" data-action="help">${icon('help')}</button>
           <button data-action="shop" id="shop">${icon('shop')}工具商店<kbd>B</kbd><i></i></button>
         </div>
       </footer>
       <div id="overlay" hidden><section id="drawer" role="dialog" aria-modal="true"></section></div>`
+    const lockHint=document.createElement('div')
+    lockHint.id='lockHint'
+    lockHint.textContent='视角已锁定 · Esc 释放'
+    document.body.append(lockHint)
     $('app').addEventListener('pointerdown',()=>game.audio.unlock())
     $('app').addEventListener('click',e=>{
       const target=e.target as HTMLElement
@@ -213,7 +217,7 @@ export class Hud{
     const guide=!d.hints||!t||d.felled>0?'':t.spot===undefined?'start':'weak'
     if(guide!==this.hint){
       this.hint=guide
-      $('guide').innerHTML=guide==='start'?icon('hand')+'按住屏幕连续砍伐':
+      $('guide').innerHTML=guide==='start'?icon('hand')+'右侧滑动环顾 · 按住斧头连砍':
         guide==='weak'?icon('sparkle')+'点击金色木纹，伤害翻倍':''
       $('guide').className='glass '+guide
     }
@@ -388,10 +392,10 @@ export class Hud{
        <h3>双倍暴击</h3>
        <p>第一斧会露出金色木纹。点中木纹，或等光圈收拢发亮时挥斧，伤害翻倍。按住连砍也能触发暴击。寻找金色树干的黄金古树，可获得 42 原木。</p>
        <h3>雨林图鉴</h3><p>在右上角雨林环境中查看已发现的动物。惊起鸟群有机会掉落幸运彩羽，自动拾取可得 3 原木。</p>
-       <h3>河畔营地</h3><p>按 E 与附近场地互动，C 打开木屋。按 F 或点钓鱼，未建栈桥也能在河岸垂钓。点水面、抛竿按钮或按空格抛竿，看到金圈再收竿。移动、按 Esc 或点返回雨林可离开钓位。渔获可售出、放养、喂食或建造。收起面板后点击伙伴可抚摸。</p>
+       <h3>河畔营地</h3><p>按 E 与附近场地互动，C 打开木屋。按 F 或点钓鱼，未建栈桥也能在河岸垂钓。点水面、抛竿按钮或按空格抛竿，看到金圈再按住或连点收线。张力过高时松一下，松得太久鱼儿会逃走。按 WASD、Esc 或点返回雨林可离开钓位。渔获可售出、放养、喂食或建造。收起面板后点击伙伴可抚摸。</p>
        <h3>围炉休憩</h3><p>木屋升到三级，靠近栈桥按 E 或在营地选择篝火。烤鱼后每棵树多得 4 原木，持续 5 棵。休憩期间可切换机位，离开时恢复原时段。</p>
        <h3>探索雨林</h3>
-       <p>按 V 切换第一或第三人称。按 L 开关宽银幕电影，设置中可关闭震动与慢镜。W A S D 或方向键移动。移动鼠标微调视角，拖动转身，滚轮缩放。触屏可用左侧摇杆移动，滑动转身。</p>
+       <p>按 V 切换第一或第三人称。按 L 开关宽银幕电影，设置中可关闭震动与慢镜。W A S D 移动，方向键环顾，J 和 K 左右转身。鼠标左右键拖动可转向，轻点右键或按 P 锁定鼠标，Esc 释放。滚轮缩放。手机左手用摇杆移动，右手滑动环顾。营地按 X 回正视角。</p>
        <h3>丛林悬赏与道具</h3>
        <p>按 Q 找船长选择委托，达标后找他领奖。切换模式时保留本单进度。数字键 1 至 4 依次使用旋风图腾、黄金鱼饵、森林号角和星夜烟花。点击加号可兑换道具。</p>
        <h3>自由砍伐</h3>

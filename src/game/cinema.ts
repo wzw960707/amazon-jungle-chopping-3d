@@ -109,6 +109,7 @@ export class Lens{
           c*=mix(vec3(.93,1.02,1.07),vec3(1.08,1.01,.92),smoothstep(.07,.7,c.g));
           c*=1.-.39*dot(v-.5,v-.5);
           gl_FragColor=vec4(c,1.);
+          #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
     })

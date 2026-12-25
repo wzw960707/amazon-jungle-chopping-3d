@@ -26,6 +26,7 @@ export class ForestCache{
           gl_FragDepth=texture2D(depthMap,v).r;
           gl_FragColor=texture2D(colorMap,v);
           gl_FragColor.rgb+=climate.z*vec3(.43,.53,.7);
+          #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
     })

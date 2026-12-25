@@ -1,9 +1,10 @@
 import * as T from 'three'
 import { Batch, V, C, seed, tint, sin, cos, glow, matte, unlit } from './geo'
+import { configureSurfaces, surfaceMaterial } from './materials'
 import { butterflyWing } from './plants'
 import { stream, lightShafts, Drifts } from './light'
 import { Weather, gust } from './weather'
-import { land } from './land'
+import { bank, land } from './land'
 import type { Save } from '../game/data'
 
 const light=[
@@ -19,7 +20,7 @@ export class World{
   hemi=new T.HemisphereLight()
   fog=new T.FogExp2(0xffffff)
   private flow={value:0}
-  river=stream(this.flow)
+  river=stream(this.flow,this.sun)
   private drifts=new Drifts(this.scene,this.trees)
   foam=new T.Group()
   weather=new Weather(this.scene)
@@ -29,12 +30,44 @@ export class World{
   rays=lightShafts()
   shine:T.Sprite
   butterflies:T.Group[]=[]
+  private skyMat:T.ShaderMaterial
+  private sky:T.Mesh
+  private foamDots:T.Points
   private wind={value:0}
   night=false
   raining=false
   constructor(){
     this.scene.background=new C()
     this.scene.fog=this.fog
+    this.skyMat=new T.ShaderMaterial({
+      uniforms:{top:{value:new C()},horizon:{value:this.fog.color},sun:{value:new V()},
+        time:this.flow,night:{value:0},cover:{value:0}},
+      vertexShader:'varying vec3 ray; void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:`uniform vec3 top,horizon,sun; uniform float time,night,cover; varying vec3 ray;
+        void main(){
+          vec3 d=normalize(ray);
+          vec3 col=mix(horizon,top,smoothstep(.02,.91,d.y));
+          vec2 p=d.xz/(.28+max(0.,d.y));
+          float w=sin(p.x*5.+time*.043)+sin(p.y*7.-time*.031)+.58*sin(p.x*13.+p.y*11.+time*.07);
+          w+=.25*sin(p.x*25.+p.y*23.+w*2.);
+          vec3 cloud=mix(vec3(1.4,1.31,1.12),horizon*.86,max(night,cover));
+          col=mix(col,cloud,smoothstep(.65-cover,1.5,w)*.64*smoothstep(.14,.5,d.y));
+          float light=max(dot(d,sun),0.);
+          col+=mix(vec3(1.,.71,.36),vec3(.23,.38,.66),night)*(pow(light,26.)+2.*pow(light,640.))*(1.-cover);
+          float a=atan(d.x,d.z);
+          float ridge=.21+.069*sin(a*6.)+.031*sin(a*17.)+.018*sin(a*36.);
+          float low=.13+.042*sin(a*9.)+.019*sin(a*21.);
+          col=mix(col,horizon*vec3(.73,.84,.96),1.-smoothstep(ridge-.004,ridge,d.y));
+          col=mix(col,horizon*vec3(.52,.74,.81),1.-smoothstep(low-.003,low,d.y));
+          gl_FragColor=vec4(col,1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      side:T.BackSide,depthWrite:false,depthTest:false,fog:false
+    })
+    this.sky=new T.Mesh(new T.SphereGeometry(61,32,16),this.skyMat)
+    this.sky.frustumCulled=false;this.sky.renderOrder=-100
+    this.scene.add(this.sky)
     this.sun.castShadow=true
     this.sun.shadow.mapSize.setScalar(2048)
     Object.assign(this.sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:.5,far:52})
@@ -65,6 +98,9 @@ export class World{
         outgoingLight=mix(outgoingLight,outgoingLight*vec3(.69,.78,.85)+vec3(.26,.4,.5)*gleam*(.49+.32*sin(q.x*12.+q.y*4.)),wet);
         #include <opaque_fragment>`)
     }
+    for(const m of [surfaceMaterial('leaf'),surfaceMaterial('bark'),surfaceMaterial('earth'),surfaceMaterial('rock')]){
+      m.onBeforeCompile=matte.onBeforeCompile
+    }
     const rnd=seed(56)
     const water=new T.Mesh(new T.PlaneGeometry(19,56).rotateX(-Math.PI/2),this.river)
     water.position.set(-3.1,-.122,-3)
@@ -87,7 +123,15 @@ export class World{
       falls.ball(new V(x,.05,z+1),.75,.49,.77,0xc3fffa,0,true)
     }
     this.foam.add(ripples.mesh(unlit,false))
-    this.scene.add(water,this.foam,falls.mesh(undefined,false))
+    const foamPos:number[]=[]
+    for(let i=0;i<160;i++){
+      const z=-14+i*.18
+      foamPos.push(bank(z)+.07,-.102,z)
+    }
+    const foamGeo=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(foamPos,3))
+    this.foamDots=new T.Points(foamGeo,new T.PointsMaterial({map:glow,color:0xd9ffff,size:.13,transparent:true,opacity:.52,depthWrite:false,blending:T.AdditiveBlending}))
+    this.foamDots.frustumCulled=false;this.foamDots.layers.set(1)
+    this.scene.add(water,this.foam,falls.mesh(undefined,false),this.foamDots)
     this.shine=new T.Sprite(new T.SpriteMaterial({map:glow,color:0xfff097,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false}))
     this.shine.position.set(-3.54,3.66,-5.82)
     this.shine.scale.setScalar(7.9)
@@ -121,12 +165,18 @@ export class World{
     this.night=time===3
     this.time=time
     this.weather.quality=quality
+    configureSurfaces(quality)
     this.weather.flashes=data.flashes
     this.weather.select(weather)
     this.dust.geometry.setDrawRange(0,[220,460,720][quality])
     this.sun.color.set(l.sun)
     this.sun.position.set(l.x,l.y,8)
     this.illuminate()
+    renderer.toneMapping=T.ACESFilmicToneMapping
+    renderer.toneMappingExposure=1.12
+    renderer.outputColorSpace=T.SRGBColorSpace
+    this.skyMat.uniforms.sun.value.copy(this.sun.position).normalize()
+    this.skyMat.uniforms.night.value=this.night?1:0
     this.hemi.color.set(l.top)
     this.hemi.groundColor.set(l.bottom)
     this.river.color.set(this.night?0x147195:time===2?0x498d97:0x15adac)
@@ -157,6 +207,8 @@ export class World{
     this.fog.density=.061+.046*w.mist+.018*w.storm
     sky.set(l.sky).lerp(this.tint.set(this.night?0x111e42:0x485974),w.cover)
       .lerp(this.tint.set(0xd7ecff),w.flash)
+    this.skyMat.uniforms.top.value.copy(sky)
+    this.skyMat.uniforms.cover.value=w.cover
     this.sun.intensity=l.power*(1-.84*w.cover+.33*w.clear)+w.flash*4
     this.hemi.intensity=l.ambient*(1-.33*w.cover)+w.flash*2
     this.sun.color.set(l.sun).lerp(this.tint.set(0xffcf73),.41*w.clear)
@@ -170,11 +222,21 @@ export class World{
     w.tick(dt,t,cam,this.night)
     this.illuminate()
     this.flow.value=t
+    this.sky.position.copy(cam.position)
     this.wind.value=gust(t,w.wind)
     this.drifts.tick(t,this.trees,this.night,w.wind,w.quality)
     this.rays.position.x=sin(t*.24)*.21
     this.rays.material.opacity=(.162+sin(t*.95)*.023)*(1-w.cover)+w.clear*.24
     this.foam.position.z=sin(t*.59)*.44
+    const foamAttr=this.foamDots.geometry.getAttribute('position')
+    const foamCount=[56,112,160][w.quality]
+    this.foamDots.geometry.setDrawRange(0,foamCount)
+    for(let i=0;i<foamCount;i++){
+      const z=-14+28*(i+.24*sin(t*1.4+i))/foamCount
+      foamAttr.setXYZ(i,bank(z)+.14+.077*sin(i*7.2)+sin(t*2.8+i)*.035,-.101+sin(t*4+i)*.008,z)
+    }
+    foamAttr.needsUpdate=true
+    ;(this.foamDots.material as T.PointsMaterial).opacity=.25+.3*(1-w.cover)+.15*sin(t*3.1)
     this.dust.position.set(sin(t*.53)*.46+w.wind*1.1,sin(t)*.19,cos(t*.61)*.39)
     this.dust.material.opacity=(.84+.16*sin(t*2.1))*(1-.66*w.rain)
     if(this.time>=2){

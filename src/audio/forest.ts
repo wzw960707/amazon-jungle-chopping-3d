@@ -176,6 +176,17 @@ export class ForestAudio {
       this.sweep(246+i*32,87,.36,.16,.26+i*.23)
     }
   }
+  nibble(){
+    if(!this.ctx||!this.settings.sound)return
+    this.burst(1600,460,.12,.12)
+    this.sweep(410,690,.043,.09,.11)
+  }
+  reel(tension:number){
+    if(!this.ctx||!this.settings.sound)return
+    this.burst(3200,780,.15,.052,2)
+    this.sweep(310+tension*310,176,.073,.054)
+    if(tension>.84)this.burst(690,1270,.11,.19,6)
+  }
   bite(){
     if(!this.ctx||!this.settings.sound)return
     this.burst(770,2900,.21,.18,1.4)

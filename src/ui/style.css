@@ -2,7 +2,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
 [hidden]{display:none!important}
 body,canvas,#app{position:fixed;inset:0;touch-action:none}
-canvas{display:block}
+canvas{display:block;cursor:grab}
+body.look-locked canvas{cursor:none}
 #app{pointer-events:none;text-shadow:0 1px 3px #00271e4d}
 #shade,#feverLight{position:absolute;inset:0;background:linear-gradient(#051d205e,transparent 19%,transparent 70%,#04181708 79%,#021817b8),radial-gradient(ellipse at 50% 45%,transparent 50%,#071d2533)}
 #feverLight{opacity:0;box-shadow:inset 0 0 8vw #ff7624;background:none;transition:opacity .25s}
@@ -73,6 +74,7 @@ footer{bottom:var(--pad-base)}
 #gear b{font-size:18px}
 #tips{justify-content:center;gap:24px;font-size:14px;font-weight:600;text-shadow:0 1px 5px #02110d,0 1px 2px #02110d}
 #tips span{gap:4px;white-space:nowrap}
+#tips .look-tip{color:#e1fff0}
 #tips .mouse{height:25px;width:25px}
 kbd{display:inline-grid;place-items:center;min-width:25px;height:26px;padding:0 5px;border-radius:6px;background:#0c231fb3;border:1px solid #ffffffe0;box-shadow:0 2px #0003,inset 0 -2px #fff4;font:700 13px Jungle,sans-serif}
 #tips kbd:last-of-type{margin-right:5px}
@@ -304,3 +306,9 @@ body.wide canvas{filter:saturate(1.09) contrast(1.035)}
 body.wide #app,body.wide #haven{z-index:2}
 body.sequence #sight,body.sequence #tree,body.sequence #guide{visibility:hidden}
 body.wide #shade{background:radial-gradient(ellipse at 50% 48%,transparent 52%,#020f23a8)}
+
+#lockHint{display:none;position:fixed;bottom:14%;left:50%;translate:-50% 0;z-index:3;pointer-events:none;background:#062923cd;color:#ccffdf;border-radius:16px;font-size:13px;padding:6px 13px}
+.look-locked #lockHint{display:block}
+.look-locked.visiting #lockHint{top:13%;bottom:auto}
+.look-locked #tips,.look-locked #pouch,.look-locked #entry{visibility:hidden}
+canvas:active{cursor:grabbing}

@@ -53,8 +53,10 @@ export class Camp{
     this.captain=new Captain(scene)
     this.garden=new Garden(scene,this.c)
     this.fishing=new Fishing(game.world,this.data,game.audio)
-    this.fishing.onCatch=i=>{
+    this.fishing.onLift=i=>{
       if(i>=3&&this.data.shake)this.game.director.start('fish')
+    }
+    this.fishing.onCatch=()=>{
       if(ready(this.data.voyage)&&this.data.voyage.order>=3)this.note('悬赏完成 · 找船长领奖')
     }
     this.ui.id='haven'
@@ -71,17 +73,49 @@ export class Camp{
         </div>
         <div id="campTip" role="status"></div>
         <div id="biteCue" hidden>咬钩了！</div>
-        <div id="tension" hidden><span></span></div>
+        <div id="tension" hidden><span></span><i></i></div>
         <div id="quick"></div>
         <section id="ledger" hidden></section>
       </div>`
     document.body.append(this.ui)
     this.ui.addEventListener('pointerdown',()=>game.audio.unlock())
+    game.input.sceneHold=()=>{
+      if(this.drawer||!this.fishing.pulling)return false
+      this.fishing.action()
+      return true
+    }
+    // After a fast swipe some touch browsers omit the next compatibility
+    // click. Handle the two camera controls on release and deduplicate it.
+    let cameraTap:{id:number,x:number,y:number,button:HTMLButtonElement}|undefined
+    let pull=-1
+    this.ui.addEventListener('pointerdown',e=>{
+      const target=(e.target as HTMLElement).closest('button')
+      cameraTap=undefined
+      if(!target||e.button!==0)return
+      if(e.pointerType==='touch'&&target.matches('[data-do=center],[data-do=camera]')){
+        cameraTap={id:e.pointerId,x:e.clientX,y:e.clientY,button:target}
+      }
+      if(target.dataset.do!=='cast')return
+      pull=-1
+      if(!this.fishing.pulling)return
+      pull=e.pointerId
+      target.setPointerCapture(pull)
+      game.input.buttonHeld=true
+      this.fishing.action()
+    })
+    this.ui.onlostpointercapture=this.ui.onpointercancel=this.ui.onpointerup=e=>{
+      if(e.pointerId===pull)game.input.buttonHeld=false
+      if(e.type==='pointerup'&&cameraTap?.id===e.pointerId&&
+        Math.hypot(e.clientX-cameraTap.x,e.clientY-cameraTap.y)<=13){
+        this.action(cameraTap.button.dataset.do!)
+      }
+    }
     this.ui.onclick=e=>{
       const target=(e.target as HTMLElement).closest('button')
       if(!target)return
       target.blur()
       game.audio.unlock()
+      if(e.detail&&(target===cameraTap?.button||target.dataset.do==='cast'&&pull>=0))return
       this.action(target.dataset.do!)
     }
   }
@@ -104,8 +138,9 @@ export class Camp{
   }
   key(key:string){
     if(this.game.paused)return false
+    if(this.view&&key==='KeyX'){this.game.centerView();return true}
     if(this.view==='fish'){
-      if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Backspace'].includes(key)){
+      if(['KeyW','KeyA','KeyS','KeyD','Backspace'].includes(key)){
         this.leave();return true
       }
       if(key==='Space'||key==='KeyF'||key==='KeyE'){
@@ -168,6 +203,8 @@ export class Camp{
     this.panel(v!=='fish'&&v!=='fire')
   }
   private panel(open:boolean){
+    this.game.input.clear()
+    if(open&&this.game.input.locked)document.exitPointerLock()
     this.drawer=open
     $('ledger').hidden=!open
     $('quick').hidden=open
@@ -237,11 +274,13 @@ export class Camp{
         a.sizzle();this.note('烤鱼就绪 · 接下来 '+c.meals+' 棵树每棵 +4 原木')
         break
       case 'angle':
+        g.centerView()
         this.angle=(this.angle+1)%angles.length
         if(this.angle===2&&!c.slots)this.angle++
         this.note(angles[this.angle])
         return
       case 'fireworks':this.note(g.use(3));this.lastPhase='';return
+      case 'center':g.centerView();return
       case 'camera':this.game.onKey('KeyV');this.lastPhase='';return
       case 'fire':case 'captain':case 'house':case 'fish':case 'farm':this.open(verb);return
       case 'manage':this.panel(true);return
@@ -416,7 +455,7 @@ export class Camp{
     const f=this.fishing,quick=$('quick')
     // Keep the same button under the finger when wait turns into bite.
     if(!quick.querySelector('[data-do=cast]')){
-      quick.innerHTML=button('camera','')+button('bait','')+
+      quick.innerHTML=button('camera','')+button('center','回正')+button('bait','')+
         '<small role="status"></small><div>'+button('cast','')+button('manage','鱼篓 · 渔具')+'</div>'
     }
     const set=(key:string,text:string)=>{
@@ -429,19 +468,21 @@ export class Camp{
     set('bait',v.bait?'黄金鱼饵已挂好':'黄金鱼饵 × '+v.stock[1])
     const label={
       ready:'抛竿',casting:'抛竿中…',wait:'等待咬钩…',bite:'咬钩了！收竿',miss:'再抛一竿',
-      caught:f.canCast?'再抛一竿':'收竿中…'
+      reel:'按住收线',lift:'鱼儿出水！',caught:f.canCast?'再抛一竿':'入篓中…'
     }
     const hint={
       ready:(this.c.level?'码头':'河岸')+' · 点水面或按空格抛竿',
       casting:'看浮漂，等金圈亮起',
-      wait:'浮漂下沉时，点水面或按空格收竿',
-      bite:'现在收竿！点水面或按空格',
+      wait:f.nibble?'浮漂在试探，保持专注…':'浮漂下沉时，点水面或按空格收竿',
+      bite:'按住或连点收线 · 也可按空格',
+      reel:f.tension>.84?'张力过高 · 松一下再拉':'按住或连点收线 · 留意张力',
+      lift:fish[f.index].name+' · 拉上来了！',
       miss:'鱼儿游走了，再试一次吧',
       caught:fish[f.index].name+' 已入篓 · 共 '+basketSize(this.c)+' 条鱼'
     }
     const cast=set('cast',label[f.phase])
     cast.className='primary '+f.phase
-    cast.setAttribute('aria-disabled',String(!f.canCast&&f.phase!=='bite'))
+    cast.setAttribute('aria-disabled',String(!f.canCast&&!f.pulling))
     quick.querySelector('small')!.textContent=hint[f.phase]
   }
   frame(){
@@ -460,7 +501,7 @@ export class Camp{
     const info=this.data.wood+' 原木　'+basketSize(c)+' 条鱼　'+c.feathers+' 彩羽'
     if($('resources').textContent!==info)$('resources').textContent=info
     if(this.drawer)this.status()
-    const phase=[this.view,f.phase,f.canCast,this.data.voyage.bait,this.data.voyage.stock[1],this.data.voyage.stock[3],this.data.third].join()
+    const phase=[this.view,f.phase,f.nibble,f.canCast,f.phase==='reel'&&f.tension>.84,this.data.voyage.bait,this.data.voyage.stock[1],this.data.voyage.stock[3],this.data.third].join()
     if(this.lastPhase!==phase){
       this.lastPhase=phase
       if(this.view==='fire'){
@@ -469,16 +510,22 @@ export class Camp{
       }else if(f.active)this.fishControls()
       else $('quick').innerHTML=button('manage',this.view==='captain'?'查看悬赏':this.view==='farm'?'照料伙伴':'建造与升级','primary')
     }
-    const bite=f.phase==='bite'&&!this.drawer
-    $('tension').hidden=$('biteCue').hidden=!bite
-    if(bite){
-      const p=this.cue.copy(f.target)
-      p.y+=.55
-      p.project(this.game.camera)
-      $('biteCue').style.left=(p.x+1)*50+'%'
-      $('biteCue').style.top=(1-p.y)*50+'%'
-    }
-    if(f.phase==='bite')$('tension').firstElementChild!.setAttribute('style','width:'+100*Math.max(0,1-f.elapsed/f.window)+'%')
+    const bite=f.phase==='bite',reel=f.phase==='reel'
+    const cue=$('biteCue'),meter=$('tension')
+    meter.hidden=cue.hidden=this.drawer||!(bite||reel||f.nibble)
+    if(meter.hidden)return
+    const p=this.cue.copy(f.hook)
+    p.y+=.53
+    p.project(this.game.camera)
+    cue.hidden=p.z>1||p.z<0||Math.abs(p.x)>.86||p.y>.59||p.y<-.36
+    cue.style.left='clamp(84px,'+(p.x+1)*50+'%,100% - 84px)'
+    cue.style.top=(1-p.y)*50+'%'
+    const caption=bite?'咬钩了！':reel?'收线 '+Math.floor(f.progress*100)+'%':'鱼儿轻啄 · 再等一会'
+    if(cue.textContent!==caption)cue.textContent=caption
+    meter.classList.toggle('reeling',reel)
+    meter.classList.toggle('tight',reel&&f.tension>.84)
+    meter.style.setProperty('--pull',String(bite?1-f.elapsed/f.window:f.tension))
+    meter.style.setProperty('--progress',String(f.progress))
   }
   tick(dt:number,t:number){
     this.clock+=dt
@@ -486,7 +533,7 @@ export class Camp{
     this.evening.tick(dt,t,this.c.level,world.night,world.weather.cover,this.game.camera,!this.data.quality||navigator.hardwareConcurrency<=2)
     this.captain.tick(t,this.view==='captain',this.game.world.night)
     this.lodge.tick(dt,t,this.game.world.night)
-    this.fishing.tick(dt,t,this.drawer)
+    this.fishing.tick(dt,t,this.drawer,this.game.input.reeling)
     this.garden.tick(dt,t)
   }
   pose(actor:Explorer,t:number){
@@ -560,6 +607,7 @@ export class Camp{
       p.set(-4.84,portrait?-.12:.99,4.68)
     }
     this.focusDistance=cam.position.distanceTo(p)
-    cam.lookAt(p);cam.fov=portrait?76:60
+    this.game.applyCampLook(p)
+    cam.fov=portrait?76:60
   }
 }

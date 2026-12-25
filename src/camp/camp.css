@@ -100,10 +100,24 @@
  #tension{bottom:calc(89px + var(--space))}
  #biteCue{font-size:14px}
 }
-@media(max-width:590px) and (max-height:540px){
+@media(max-width:790px) and (max-height:540px){
  #haven #entry svg{display:none}
+}
+@media(max-width:590px) and (max-height:540px){
  #resources{padding:5px;white-space:normal;max-width:23vw}
 }
 @media(max-width:770px) and (min-height:521px){
  #campTip{top:max(116px,19%)}
 }
+#quick [data-do=center]{font-size:13px;min-height:33px;margin-right:6px;color:#ceffe4}
+@media(max-height:540px){
+ #quick [data-do=center]{position:fixed;left:calc(100% + 8px);bottom:0}
+}
+#tension span,#tension i{transform-origin:left;transform:scaleX(var(--pull));border-radius:6px}
+#tension.reeling{padding:4px 6px}
+#tension.reeling i{display:block;margin-top:3px;height:4px;background:#8dffce;transform:scaleX(var(--progress))}
+#tension.tight span{background:#ff7851}
+#quick .reel{touch-action:none;background:linear-gradient(#b4ffdb,#58e0ae);box-shadow:0 3px 0 #15856c}
+#quick:has(.reel) small{border-color:#81f8cc}
+#tension.tight+#quick small{border-color:#ff7851;color:#ffb19a}
+@media(max-height:540px){#tension{bottom:calc(84px + var(--space))}}

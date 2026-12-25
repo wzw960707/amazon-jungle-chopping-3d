@@ -54,7 +54,7 @@ export class Batch{
     }
   }
   // Keep distant foliage outside the view frustum off the GPU.
-  tiles(scene:T.Scene,width:number,shadow:boolean,order=0){
+  tiles(scene:T.Scene,width:number,shadow:boolean,order=0,material:T.Material=matte){
     const cells=new Map<number,Batch>()
     for(let i=0;i<this.p.length;i+=9){
       const key=Math.floor(this.p[i]/width)*128+Math.floor(this.p[i+2]/width)
@@ -66,21 +66,35 @@ export class Batch{
       }
     }
     for(const cell of cells.values()){
-      const mesh=cell.mesh(matte,shadow)
+      const mesh=cell.mesh(material,shadow)
       mesh.renderOrder=order
       scene.add(mesh)
     }
     this.p.length=this.c.length=0
   }
-  geometry(){
+  geometry(textured=false){
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(this.p,3))
     g.setAttribute('color',new T.Float32BufferAttribute(this.c,3))
     g.computeVertexNormals()
+    if(textured){
+      // Project each flat triangle onto its dominant plane in local space,
+      // so bark and grain stay attached while trees fall or buildings rise.
+      const uv=new Float32Array(this.p.length/3*2),n=g.getAttribute('normal')
+      for(let i=0;i<n.count;i+=3){
+        const x=Math.abs(n.getX(i)),y=Math.abs(n.getY(i)),z=Math.abs(n.getZ(i))
+        const flat=y>=x&&y>=z
+        for(let j=i;j<i+3;j++){
+          uv[j*2]=this.p[j*3+(!flat&&x>z?2:0)]
+          uv[j*2+1]=this.p[j*3+(flat?2:1)]
+        }
+      }
+      g.setAttribute('uv',new T.BufferAttribute(uv,2))
+    }
     return g
   }
   mesh(material:T.Material=matte,shadow=true){
-    const m=new T.Mesh(this.geometry(),material)
+    const m=new T.Mesh(this.geometry(material instanceof T.MeshStandardMaterial),material)
     m.castShadow=shadow
     m.receiveShadow=true
     return m

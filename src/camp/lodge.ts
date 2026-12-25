@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {Batch,V,PI,glow,unlit,cos,sin,polar} from '../world/geo'
 import {leaf} from '../world/plants'
+import {surfaceMaterial} from '../world/materials'
 import type {CampData} from './state'
 
 const wood=0x9d5024,reed=0xe19b50,dark=0x573024
@@ -51,9 +52,9 @@ export class Lodge{
     const r=this.root
     r.position.set(-4.94,0,4.68)
     r.rotation.y=PI/2
-    const part=(b:Batch)=>{
+    const part=(b:Batch,material:T.Material=surfaceMaterial('wood'))=>{
       const layer=new T.Group()
-      layer.add(b.mesh(undefined,false))
+      layer.add(b.mesh(material,false))
       this.stages.push(layer)
       r.add(layer)
     }
@@ -104,7 +105,7 @@ export class Lodge{
       roof.quad(p(a,1),p(a,-1),p(b,-1),p(b,1),i%3?0x20bfaf:0xff8955)
     }
     for(let i=0;i<10;i++)roof.ball(polar(i*.628,.315,.677).add(new V(1.15,0,1.21)),.112,.078,.102,0x645557,0,true)
-    part(roof)
+    part(roof,surfaceMaterial('leaf'))
     const fire=new Batch()
     for(let i=0;i<6;i++)fire.rod(polar(i,.179),polar(i,.064,.28+.185*sin(i*7)),.094,.009,0xff5924,5,0xffef80)
     this.flame.add(fire.mesh(unlit,false));glowLight(this.flame,0,.14,0)

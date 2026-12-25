@@ -2,6 +2,7 @@ import * as T from 'three'
 import { CUT,species,golden } from '../game/data'
 import { Batch, V, polar, seed, tint, TAU, PI, sin, cos, shade, unlit, type Vec } from './geo'
 import { bush, leaf, palm, vine } from './plants'
+import { surfaceMaterial } from './materials'
 
 const joint=CUT-.42, sides=14
 export class Tree {
@@ -13,6 +14,7 @@ export class Tree {
   gold=false
   get info(){return this.gold?golden:species[this.kind]}
   private wood: T.Mesh
+  private stem:T.Mesh
   private crown: T.Mesh
   private original:T.BufferAttribute[]=[]
   spot?:number
@@ -43,7 +45,7 @@ export class Tree {
     this.root.add(this.body)
     this.body.position.y=joint
     shade(this.root,new V(),this.r*6.8,this.r*5.8)
-    const base=new Batch(),top=new Batch(),lights=new Batch()
+    const base=new Batch(),stem=new Batch(),top=new Batch(),lights=new Batch()
     for(let i=0;i<sides;i++){
       this.radii.push(this.r*(.96+rnd()*.1))
       this.colors.push(tint(info.bark,.75+rnd()*.73))
@@ -51,8 +53,8 @@ export class Tree {
     const h=this.h,r=this.r
     this.section(base,-.1,joint,1.27,1,0,0,true)
     const lean=this.lean=(rnd()-.5)*r*2.3
-    this.section(top,CUT+.42,h*.52,1,.91,0,lean*.18)
-    this.section(top,h*.52,h*.99,.91,.6,lean*.18,lean)
+    this.section(stem,CUT+.42,h*.52,1,.91,0,lean*.18)
+    this.section(stem,h*.52,h*.99,.91,.6,lean*.18,lean)
     base.rod(new V(0,joint-.05,0),new V(0,joint,0),r*.94,r*.94,0xce7b3a,14)
     for(let i=0;i<5;i++){
       base.rod(new V(0,joint+i*.001,0),new V(0,joint+.001+i*.001,0),r*(.86-i*.17),r*(.86-i*.17),i%2?0xe3994b:0xffcc75,14)
@@ -148,21 +150,24 @@ export class Tree {
       m.position.y=-joint
       this.body.add(m)
     }
-    this.wood=base.mesh()
+    this.wood=base.mesh(surfaceMaterial('bark'))
     this.root.add(this.wood)
-    const crown=this.crown=top.mesh()
+    this.stem=stem.mesh(surfaceMaterial('bark'))
+    this.stem.position.y=-joint
+    this.body.add(this.stem)
+    const crown=this.crown=top.mesh(surfaceMaterial('leaf'))
     crown.position.y=-joint
     this.body.add(crown)
-    this.band=new T.Mesh(this.notch(),crown.material)
+    this.band=new T.Mesh(this.notch(),surfaceMaterial('bark'))
     this.band.castShadow=this.band.receiveShadow=true
     this.band.position.y=-joint
     this.body.add(this.band)
-    if(kind!==2&&kind!==3)this.original=[this.wood,this.crown].map(m=>m.geometry.getAttribute('color').clone() as T.BufferAttribute)
+    if(kind!==2&&kind!==3)this.original=[this.wood,this.crown,this.stem].map(m=>m.geometry.getAttribute('color').clone() as T.BufferAttribute)
     if(this.gold)this.gild()
   }
   private gild(){
     // Swap only the vertex tints. Regrowth keeps the original geometry and shaders.
-    ;[this.wood,this.crown].forEach((mesh,index)=>{
+    ;[this.wood,this.crown,this.stem].forEach((mesh,index)=>{
       const source=this.original[index]
       const attr=mesh.geometry.getAttribute('color') as T.BufferAttribute
       if(this.gold){
@@ -259,7 +264,7 @@ export class Tree {
         g.tri(stripe(n,CUT-.06),stripe(n+.031,CUT+.26),stripe(n-.025,CUT+.14),tint(col,1.4))
       }
     }
-    return g.geometry()
+    return g.geometry(true)
   }
   damage(amount:number,from:Vec,critical=false){
     this.direction.subVectors(this.pos,from).setY(0).normalize()
