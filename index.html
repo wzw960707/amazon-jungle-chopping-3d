@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#14312b">
+    <title>亚马逊丛林砍树 3D</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%238ee84c' d='M35 4Q-3 4 8 30L29 10 10 34Q36 39 35 4'/%3E%3C/svg%3E">
+    <style>
+      #arrival{position:fixed;inset:0;z-index:20;display:grid;align-content:center;justify-items:center;gap:15px;background:radial-gradient(ellipse at 50% 47%,#246552,#092f2c 60%,#041e1d);color:#ffedb7;pointer-events:none;transition:opacity .5s}
+      #arrival.depart{opacity:0}
+      #arrival b{font:bold clamp(24px,5vw,42px) Jungle,sans-serif;letter-spacing:3px}
+      #arrival small{color:#c6efdd;text-align:center;font:14px Jungle,sans-serif;letter-spacing:2px}
+      #arrival svg{width:100px}
+      #arrival i{display:block;height:3px;background:#77ecaa21;width:156px;margin-top:12px;border-radius:3px;overflow:hidden}
+      #arrival i:after{content:"";display:block;width:55%;height:100%;background:linear-gradient(90deg,#83e5ae,#ffdf88);animation:river 1.4s infinite ease-in-out}
+      @keyframes river{from{translate:-100%}to{translate:190%}}
+    </style>
+    <script type="module" crossorigin src="./assets/index-DUNGQGa5.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-core-Vsr8MK4w.js">
+    <link rel="modulepreload" crossorigin href="./assets/three-webgl-DIoE6pzq.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-AN7iBKWV.css">
+  </head>
+  <body style="margin:0;background:#112f29;overflow:hidden">
+    <div id="arrival" role="status">
+      <svg viewBox="0 0 100 90" aria-hidden="true">
+        <circle cx="50" cy="43" r="40" fill="none" stroke="#ffdd8e" stroke-dasharray="2 4"/>
+        <circle cx="50" cy="41" r="29" fill="#ffd780"/>
+        <path fill="#498e6e" d="M16 43 39 23 64 50 77 26 82 61H20Z"/>
+        <path fill="#0f4035" d="M12 40 45 48 70 36 90 46 74 78H28Z"/>
+        <path fill="#9ae6c1" d="M49 48Q23 54 52 59T39 78L65 77Q86 62 57 58T49 48Z"/>
+        <path fill="#132f29" d="M22 65Q31 48 26 31L7 42Q11 29 22 28L9 24Q19 16 26 26Q30 14 43 20L31 27Q45 23 49 33L30 31L36 42 29 35Q34 55 29 67Z"/>
+      </svg>
+      <b>亚马逊丛林砍树</b><small>林间探险　·　正在进入雨林</small><i></i>
+    </div>
+    <div id="app"></div>
+  </body>
+</html>
