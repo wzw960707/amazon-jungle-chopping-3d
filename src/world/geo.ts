@@ -53,6 +53,25 @@ export class Batch{
       if(cap){this.tri(a,q,p,color);this.tri(b,v,t,end)}
     }
   }
+  // Keep distant foliage outside the view frustum off the GPU.
+  tiles(scene:T.Scene,width:number,shadow:boolean,order=0){
+    const cells=new Map<number,Batch>()
+    for(let i=0;i<this.p.length;i+=9){
+      const key=Math.floor(this.p[i]/width)*128+Math.floor(this.p[i+2]/width)
+      let cell=cells.get(key)
+      if(!cell){cell=new Batch();cells.set(key,cell)}
+      for(let j=i;j<i+9;j++){
+        cell.p.push(this.p[j])
+        cell.c.push(this.c[j])
+      }
+    }
+    for(const cell of cells.values()){
+      const mesh=cell.mesh(matte,shadow)
+      mesh.renderOrder=order
+      scene.add(mesh)
+    }
+    this.p.length=this.c.length=0
+  }
   geometry(){
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(this.p,3))

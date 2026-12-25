@@ -1,4 +1,4 @@
-import { axes, quality, save, times, weathers } from '../game/data'
+import { axes, quality, ranks, rankIndex, save, times, weathers } from '../game/data'
 import type { Game } from '../game/game'
 import { icon, logIcon, toolIcon, type Icon } from './icons'
 import './style.css'
@@ -15,6 +15,8 @@ export class Hud{
   private lastWood=-1
   private lastCombo=''
   private lastHeat=-1
+  private hint=''
+  private refreshShop=true
   constructor(private game:Game){
     $('app').innerHTML=`
       <div id="shade"></div><div id="feverLight"></div>
@@ -32,15 +34,23 @@ export class Hud{
       </header>
       <div id="meter" class="glass"><b id="combo"></b><div><i id="heat"></i></div></div>
       <div id="tree" class="glass"></div>
-      <div id="sight"><span></span></div>
+      <div id="sight"><span></span><svg class="knot" viewBox="0 0 64 64" fill="none">
+        <circle class="pulse" cx="32" cy="32" r="23" stroke="currentColor" stroke-width="2"/>
+        <circle cx="32" cy="32" r="20" fill="#a94306b3" stroke="#ffb321" stroke-width="3"/>
+        <path d="M16 31Q18 15 32 16T48 31Q49 46 32 48T16 31Z" stroke="#fff4b5" stroke-width="2"/>
+        <path fill="#fffcc9" d="M32 18Q33 31 44 32Q33 33 32 46Q31 33 20 32Q31 31 32 18"/>
+      </svg></div>
+      <div id="achievement" role="status"></div>
       <div id="notice" role="status"></div>
-      <div id="stick"><i></i></div>
+      <div id="guide" class="glass"></div>
+      <div id="stick" aria-label="移动摇杆"><i></i></div>
+      <button id="strike" aria-label="挥斧，按住连砍" data-action="strike">${toolIcon(0)}</button>
       <footer>
         <button class="glass" id="gear" data-action="shop"></button>
         <div id="tips"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</span><span>${icon('mouse')} 按住连砍</span><span><kbd>空格</kbd> 挥斧</span></div>
         <div class="actions">
           <button class="circle glass" aria-label="操作指引" data-action="help">${icon('help')}</button>
-          <button data-action="shop" id="shop">${icon('shop')}工具商店<kbd>B</kbd></button>
+          <button data-action="shop" id="shop">${icon('shop')}工具商店<kbd>B</kbd><i></i></button>
         </div>
       </footer>
       <div id="overlay" hidden><section id="drawer" role="dialog" aria-modal="true"></section></div>`
@@ -49,7 +59,12 @@ export class Hud{
       const target=e.target as HTMLElement
       const btn=target.closest('button')
       if(btn){
-        btn.blur()
+        if(btn.id==='strike'){
+          if(e.detail===0)game.input.press='key'
+          btn.blur()
+          return
+        }
+        if(e.detail!==0)btn.blur()
         game.audio.unlock()
         this.action(btn.dataset.action!)
       }else if(target===$('overlay'))this.open('')
@@ -62,13 +77,31 @@ export class Hud{
       if(key==='KeyM')this.action('sound')
     }
     game.onEvent=(type,value)=>{
-      if(type==='hit'){
+      if(type==='hit'||type==='critical'){
         $('sight').animate([{transform:'translate(-50%,-50%) scale(1.58)',filter:'drop-shadow(0 0 6px #fffdb2)'},{transform:'translate(-50%,-50%) scale(1)'}],180)
-        this.float('−'+value,'damage')
+        if(type==='critical')this.float('暴击! −'+value,'critical')
+        else this.float('−'+value,'damage')
       }
+      if(type==='rank'){
+        const el=$('achievement')
+        el.innerHTML=icon('leaf')+'称号解锁　'+ranks[value].name
+        el.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none',offset:.12},
+          {opacity:1,transform:'none',offset:.84},{opacity:0,transform:'translateY(-8px)'}],2900)
+      }
+      if(type==='rare')this.notice('黄金古树　+'+value+' 原木')
       if(type==='fall')this.float(logIcon+' +'+value,'gain')
       if(type==='collect')$('wood').animate([{color:'#ffdc69',transform:'scale(1.25)'},{color:'white',transform:'scale(1)'}],200)
       if(type==='fever')this.notice('狂热爆发  ·  双倍挥速')
+    }
+    const strike=$('strike')
+    strike.onpointerdown=e=>{
+      if(game.paused||e.button!==0)return
+      strike.setPointerCapture(e.pointerId)
+      game.input.buttonHeld=true
+      game.input.press='key'
+    }
+    strike.onlostpointercapture=strike.onpointercancel=strike.onpointerup=()=>{
+      game.input.buttonHeld=false
     }
     this.stick()
     this.sync()
@@ -91,6 +124,9 @@ export class Hud{
     const el=document.createElement('div')
     el.className=cls
     el.innerHTML=text
+    const {x,y}=this.game.aim
+    el.style.left=Math.min(innerWidth-118,Math.max(18,x+(cls==='gain'?-46:22)))+'px'
+    el.style.top=(y+(cls==='gain'?49:-26))+'px'
     $('app').append(el)
     el.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-65px)'}],{duration:cls==='gain'?1400:720,easing:'ease-out'}).onfinish=()=>el.remove()
   }
@@ -105,17 +141,50 @@ export class Hud{
     const g=this.game,d=g.data,t=g.target
     if(d.wood!==this.lastWood){
       this.lastWood=d.wood
-      $('wood').textContent=d.wood.toLocaleString()
+      this.refreshShop=true
+      $('wood').textContent=d.wood<100000?d.wood.toLocaleString():Math.floor(d.wood/10000)+'万'
     }
-    const k=t?t.kind+'-'+t.hp:''
+    if(this.refreshShop){
+      this.refreshShop=false
+      const affordable=axes.some((a,i)=>!d.owned.includes(i)&&a.cost<=d.wood)
+      $('shop').classList.toggle('upgrade',affordable)
+      $('shop').setAttribute('aria-label',affordable?'工具商店，有新工具可解锁':'工具商店')
+    }
+    const {aim}=g, sight=$('sight')
+    sight.style.left=aim.x+'px'
+    sight.style.top=aim.y+'px'
+    sight.classList.toggle('locked',!!t)
+    sight.classList.toggle('weak',t?.spot!==undefined)
+    sight.classList.toggle('ready',aim.ready)
+    if(t?.spot!==undefined)sight.style.setProperty('--pulse',String(1.68-.8*aim.pulse))
+    const guide=!d.hints||!t||d.felled>0?'':t.spot===undefined?'start':'weak'
+    if(guide!==this.hint){
+      this.hint=guide
+      $('guide').innerHTML=guide==='start'?icon('hand')+'按住屏幕连续砍伐':
+        guide==='weak'?icon('sparkle')+'点击金色木纹，伤害翻倍':''
+      $('guide').className='glass '+guide
+    }
+    if(t){
+      const room=Math.min(112,innerWidth*.29)
+      $('tree').style.left=Math.max(room,Math.min(innerWidth-room,aim.center))+'px'
+    }
+    const k=t?t.info.name:''
     if(this.lastTarget!==k){
       this.lastTarget=k
+      $('tree').classList.toggle('gold',!!t?.gold)
       if(!t)$('tree').replaceChildren()
       else{
         const max=t.info.hp
         $('tree').innerHTML=`<div><b>${t.info.name}</b><span>${logIcon}+${t.info.wood}</span></div>
           <div class="hp" role="meter" aria-label="树木耐久" aria-valuenow="${t.hp}" aria-valuemin="0" aria-valuemax="${max}">
-          <i style="width:${100*t.hp/max}%"></i><em style="background-size:${100/Math.min(max,12)}% 100%"></em></div>`
+          <i></i><em style="background-size:${100/Math.min(max,12)}% 100%"></em></div>`
+      }
+    }
+    if(t){
+      const hp=$('tree').lastElementChild!
+      if(hp.getAttribute('aria-valuenow')!==String(t.hp)||!hp.firstElementChild?.getAttribute('style')){
+        hp.setAttribute('aria-valuenow',String(t.hp))
+        ;(hp.firstElementChild as HTMLElement).style.width=(100*t.hp/t.info.hp)+'%'
       }
     }
     if(d.fever){
@@ -128,16 +197,20 @@ export class Hud{
       }
     }
     $('app').classList.toggle('burning',g.frenzy)
+    $('app').classList.toggle('steady',!d.shake)
   }
   private sync(){
     const {data:d,tool}=this.game
+    this.refreshShop=true
     $('zen').setAttribute('aria-pressed',String(!d.fever))
     $('frenzy').setAttribute('aria-pressed',String(d.fever))
     $('speaker').innerHTML=icon(d.sound?'sound':'muted')
+    $('speaker').title=(d.sound?'静音':'开启声音')+' (M)'
     $('speaker').setAttribute('aria-label',d.sound?'静音':'开启声音')
     $('sky').innerHTML=icon(d.weather?weatherIcons[d.weather]:timeIcons[d.time])+'<span>'+times[d.time]+'</span>'+icon('down')
     $('sky').setAttribute('aria-label',times[d.time]+' · '+weathers[d.weather]+'，切换时段和天气')
     $('gear').innerHTML='<span>'+toolIcon(d.axe)+'</span><div><small>当前工具</small><b>'+tool.name+'</b></div>'
+    $('strike').innerHTML=toolIcon(d.axe)
     $('meter').hidden=!d.fever
     $('tips').hidden=!d.hints
   }
@@ -171,15 +244,20 @@ export class Hud{
       }
     }
     g.configure()
+    if(key==='sound'||key==='ambient'||key==='frenzy'||key==='zen')g.audio.confirm()
     this.sync();this.update()
     if(this.panel)this.renderPanel()
   }
   private open(panel:Panel){
+    if(this.panel!==panel)$('drawer').scrollTop=0
     this.panel=panel
     this.game.pause(!!panel)
     $('overlay').hidden=!panel
-    if(panel)this.renderPanel()
-    else save(this.game.data)
+    for(const element of document.querySelectorAll<HTMLElement>('header,footer,#strike,#stick'))element.inert=!!panel
+    if(panel){
+      this.renderPanel()
+      $('drawer').querySelector('button')?.focus({preventScroll:true})
+    }else save(this.game.data)
   }
   private options(title:string,key:'time'|'weather'|'quality',items:string[],icons?:Icon[]){
     return '<h3>'+title+'</h3><div class="options">'+items.map((item,i)=>
@@ -195,11 +273,15 @@ export class Hud{
     if(p==='settings'){
       const toggle=(text:string,key:Flag)=>`<button class="line" data-action="${key}" role="switch" aria-checked="${d[key]}">${text}<i></i></button>`
       content=this.options('画质','quality',quality)+climate+'<h3>声音与操作</h3>'+
-        toggle('游戏声音','sound')+toggle('雨林环境音','ambient')+toggle('镜头震动','shake')+toggle('操作提示','hints')+
+        toggle('全部声音','sound')+toggle('雨林环境音','ambient')+toggle('镜头震动','shake')+toggle('操作提示','hints')+
         '<button data-action="help" class="line">操作指引 '+icon('help')+'</button>'
     }
     if(p==='shop'){
-      content=`<div class="balance">${logIcon} ${d.wood} 原木 <span>已砍伐 ${d.felled} 棵</span></div><div class="inventory">`+
+      const i=rankIndex(d.felled),next=ranks[i+1]
+      content=`<div class="rank"><b>${icon('leaf')}${ranks[i].name}</b>
+        <span>${next?'再砍 '+(next.count-d.felled)+' 棵升级':'最高称号'}</span>
+        <div class="progress"><i style="width:${next?(d.felled-ranks[i].count)/(next.count-ranks[i].count)*100:100}%"></i></div>
+        <small>累计暴击 ${d.critical} 次　黄金古树 ${d.golden} 棵</small></div><div class="balance">${logIcon} ${d.wood} 原木 <span>已砍伐 ${d.felled} 棵</span></div><div class="inventory">`+
         axes.map((axe,i)=>{
           const owned=d.owned.includes(i),equipped=d.axe===i
           return `<div class="item ${equipped?'equipped':''}">
@@ -210,17 +292,21 @@ export class Hud{
         }).join('')+'</div><p>点击价格解锁并装备。范围内的其他树木受到一半伤害，向上取整。</p>'
     }
     if(p==='help')content=`<h3>砍伐与收集</h3>
-       <p>点击或按空格挥斧，按住可连续砍伐并自动靠近下一棵树。树倒下后，原木会自动飞入背包。树桩会重新生长。</p>
+       <p>点树干选树，点击或按空格挥斧。按住屏幕、空格或右侧斧头可连续砍伐并自动靠近下一棵树。树倒下后，原木会自动飞入背包。树桩会重新生长。</p>
+       <h3>双倍暴击</h3>
+       <p>第一斧会露出金色木纹。点中木纹，或等光圈收拢发亮时挥斧，伤害翻倍。按住连砍也能触发暴击。寻找金色树干的黄金古树，可获得 42 原木。</p>
        <h3>探索雨林</h3>
        <p>W A S D 或方向键移动。移动鼠标微调视角，拖动转身，滚轮缩放。触屏可用左侧摇杆移动，滑动转身。</p>
        <h3>两种玩法</h3>
        <p>禅意模式可自由砍伐。连击狂热模式下，3 秒内再次命中可保持连击。蓄满能量后，挥速翻倍，持续 6 秒。</p>
        <h3>快捷键</h3><p>B 工具商店　M 静音　H 帮助　Esc 关闭面板</p>
        <button class="done" data-action="close">继续砍伐</button>`
+    const active=(document.activeElement as HTMLElement)?.dataset.action
     const scroll=$('drawer').scrollTop
     $('drawer').className=p
     $('drawer').setAttribute('aria-label',title)
     $('drawer').innerHTML=`<div class="heading"><h2>${title}</h2><button data-action="close" aria-label="关闭">${icon('close')}</button></div>${content}`
     $('drawer').scrollTop=scroll
+    if(active)$('drawer').querySelector<HTMLButtonElement>('[data-action="'+active+'"]')?.focus({preventScroll:true})
   }
 }

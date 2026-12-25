@@ -5,6 +5,17 @@ export const species = [
   {name:'发光铁木', hp:16, wood:28, r:0.68, h:8.2, bark:0x55516a, crown:0x17ae98},
   {name:'巨型古树', hp:24, wood:45, r:1.12, h:12, bark:0x69402c, crown:0x429439},
 ]
+export const golden={name:'黄金古树',hp:12,wood:42}
+export const ranks=[
+  {count:0,name:'雨林新手'}, {count:1,name:'初试锋芒'}, {count:5,name:'林间好手'},
+  {count:15,name:'逐光猎手'}, {count:35,name:'伐木大师'}, {count:80,name:'雨林守望者'},
+  {count:150,name:'古树传说'}
+]
+export function rankIndex(felled:number){
+  let index=0
+  while(index+1<ranks.length&&felled>=ranks[index+1].count)index++
+  return index
+}
 export const axes = [
   {name:'石斧', power:1, speed:1.75, range:3.6, splash:0, cost:0, trail:'#f5fff8'},
   {name:'精钢手斧', power:2, speed:2.1, range:3.9, splash:0, cost:16, trail:'#91daff'},
@@ -19,7 +30,10 @@ export const quality = ['流畅','均衡','高清']
 export const CUT = 1.26
 export interface Save {
   wood: number
+  pending: number
   felled: number
+  critical: number
+  golden: number
   owned: number[]
   axe: number
   fever: boolean
@@ -33,14 +47,17 @@ export interface Save {
 }
 const key = 'amazon-forest-save-1'
 export function load(): Save {
-  const initial: Save = {wood:0,felled:0,owned:[0],axe:0,fever:false,sound:true,ambient:true,
-    shake:true,hints:true,time:0,weather:0,quality:innerWidth < 700 ? 1 : 2}
+  const initial: Save = {wood:0,pending:0,felled:0,critical:0,golden:0,owned:[0],axe:0,fever:false,sound:true,ambient:true,
+    shake:true,hints:true,time:0,weather:0,quality:innerWidth < 700 || navigator.hardwareConcurrency<=2 ? 1 : 2}
   try {
     const data = JSON.parse(localStorage.getItem(key) || '{}')
     for (const k of Object.keys(initial) as (keyof Save)[]) {
       if (typeof initial[k]==='boolean' && typeof data[k]==='boolean') Object.assign(initial,{[k]:data[k]})
     }
-    for (const k of ['wood','felled'] as const) if (Number.isSafeInteger(data[k]) && data[k]>=0) initial[k]=data[k]
+    for (const k of ['wood','felled','critical','golden'] as const) if (Number.isSafeInteger(data[k]) && data[k]>=0) initial[k]=data[k]
+    // A reload between the fall and the final pickup must not lose a reward.
+    if(Number.isSafeInteger(data.pending)&&data.pending>0&&Number.isSafeInteger(initial.wood+data.pending))
+      initial.wood+=data.pending
     if (Array.isArray(data.owned)) initial.owned=axes.map((_,i)=>i).filter(i=>!i || data.owned.includes(i))
     if (initial.owned.includes(data.axe)) initial.axe=data.axe
     for (const [k,choices] of [['time',times],['weather',weathers],['quality',quality]] as const)

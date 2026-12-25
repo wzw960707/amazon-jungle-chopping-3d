@@ -101,3 +101,27 @@ export function butterflyWing(){
   }
   return g.geometry()
 }
+
+// Broad folded leaves with lateral veins and small splits along the edge.
+export function calathea(g:Batch,p:Vec,scale:number,rnd:Random){
+  const a=rnd()*TAU
+  for(let j=0;j<8;j++){
+    const b=a+j*2.4,h=scale*(.5+j*.07),l=scale*(.84-j*.065)
+    const base=tint(j%3===0?0x94cf38:0x14935d,.58+.56*rnd())
+    const mid=(u:number)=>p.clone().add(polar(b,u*l,u*h+u*(1-u)*h*1.13))
+    const edge=(u:number,s:number)=>{
+      const size=scale*.183*Math.max(0,sin(PI*u))**.75
+      return mid(u).add(polar(b+PI/2,size*s,-.45*size))
+    }
+    for(let i=0;i<8;i++){
+      const u=i/8,v=u+.125
+      const m=mid(u),n=mid(v)
+      for(const s of [-1,1]){
+        const bright=(s===1?.94:.68)*(.45+u)
+        g.quad(m,edge(Math.min(1,u*1.04),s),edge(v,s),n,tint(base,bright),tint(base,bright*1.26))
+        if(i>1&&i<7)g.tri(m,mid(u+.016).setY(m.y+.02),edge(v,s),tint(0xa7dc4c,.76))
+      }
+      g.rod(m,n,scale*.011*(1-u),scale*.011*(1-v),0xc7d95b,3,0x9ab638,false)
+    }
+  }
+}

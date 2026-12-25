@@ -4,7 +4,8 @@ import { V, cos, sin } from '../world/geo'
 import { bank } from '../world/land'
 import { World } from '../world/world'
 import type { Tree } from '../world/tree'
-import { axes, load, save } from './data'
+import { axes, load, rankIndex, save } from './data'
+import { Aim } from './aim'
 import { AxeView } from './axe'
 import { Effects } from './effects'
 import { ForestCache } from './cache'
@@ -16,11 +17,12 @@ const angle=(x:number)=>Math.atan2(sin(x),cos(x))
 export class Game {
   data=load()
   world=new World()
+  aim=new Aim(this.world.scene)
   effects=new Effects(this.world.scene)
   renderer=new T.WebGLRenderer({antialias:navigator.hardwareConcurrency>2,powerPreference:'high-performance'})
   private cache=navigator.hardwareConcurrency<=2?new ForestCache():undefined
-  camera=new T.PerspectiveCamera(62,1,.045,69)
-  player=new V(0,0,3.55)
+  camera=new T.PerspectiveCamera(innerWidth<innerHeight?69:62,1,.045,69)
+  player=new V(0,0,innerWidth<innerHeight?4.05:3.55)
   audio=new ForestAudio(this.data)
   hands=new AxeView()
   input:Input
@@ -31,7 +33,7 @@ export class Game {
   paused=false
   onKey=(_key:string)=>{}
   onFrame=()=>{}
-  onEvent=(_kind:'hit'|'collect'|'fever'|'fall',_value:number)=>{}
+  onEvent=(_kind:'hit'|'collect'|'fever'|'fall'|'critical'|'rank'|'rare',_value:number)=>{}
   private yaw=0
   private pitch=-.13
   private step=0
@@ -43,6 +45,18 @@ export class Game {
   private wait=0
   private time=0
   private auto?:Tree
+  private requested?:Tree
+  private queued=false
+  private precise?:Tree
+  private critical=false
+  private lock?:Tree
+  private glanceX=0
+  private glanceY=0
+  private stride=0
+  private contact=new V()
+  private velocity=new V()
+  private delta=new V()
+  private axis=new V(0,1,0)
   private last=0
   private activeShadow=false
   private shadowFrame=0
@@ -54,11 +68,13 @@ export class Game {
     document.body.prepend(canvas)
     this.camera.layers.enable(1)
     this.input=new Input(canvas,()=>this.audio.unlock(),k=>this.onKey(k))
+    document.body.classList.toggle('lite',!!this.cache)
     this.renderer.autoClear=false
     this.configure()
     window.addEventListener('resize',()=>this.resize())
+    window.addEventListener('blur',()=>this.cancel())
     document.addEventListener('visibilitychange',()=>{
-      this.input.clear()
+      this.cancel()
       this.audio.pause(document.hidden)
       this.last=performance.now()
     })
@@ -70,7 +86,8 @@ export class Game {
     this.camera.aspect=innerWidth/innerHeight
     this.camera.updateProjectionMatrix()
     this.hands.resize(this.camera.aspect)
-    this.renderer.setPixelRatio(this.density)
+    const pixels=this.cache?[250000,530000,1050000][this.quality]:[1000000,2200000,4000000][this.quality]
+    this.renderer.setPixelRatio(Math.min(this.density,Math.sqrt(pixels/(innerWidth*innerHeight))))
     this.renderer.setSize(innerWidth,innerHeight)
   }
   configure(){
@@ -92,8 +109,12 @@ export class Game {
   }
   pause(v:boolean){
     this.paused=this.input.active=v
+    this.cancel()
+  }
+  private cancel(){
     this.input.clear()
-    this.auto=undefined
+    this.queued=false
+    this.requested=this.precise=this.auto=undefined
   }
   private focus(){
     let best:Tree|undefined,score=Infinity
@@ -101,18 +122,25 @@ export class Game {
       if(tree.state!=='alive')continue
       const dx=tree.pos.x-this.player.x,dz=tree.pos.z-this.player.z
       const dist=Math.hypot(dx,dz),diff=Math.abs(angle(Math.atan2(dx,-dz)-this.yaw))
-      if(dist-tree.r>this.tool.range||diff>Math.min(.52,Math.atan2(tree.r,dist)+.17))continue
+      const pitch=Math.atan2(.4,Math.max(.55,dist-tree.r))
+      const field=Math.atan(Math.tan(this.camera.fov*Math.PI/360)*this.camera.aspect)
+      if(dist-tree.r>this.tool.range||diff>Math.min(field*.67,.50,Math.atan2(tree.r,dist)+.13)
+        ||Math.abs(this.pitch+pitch)>.19)continue
       const weight=dist*.23+diff*5
       if(weight<score){score=weight;best=tree}
     }
     return best
   }
   private nearest(){
-    const score=(tree:Tree)=>{
-      const v=tree.pos.clone().sub(this.player)
-      return v.length()+Math.abs(angle(Math.atan2(v.x,-v.z)-this.yaw))*1.85
+    let best:Tree|undefined,score=Infinity
+    for(const tree of this.world.trees){
+      if(tree.state!=='alive')continue
+      const dx=tree.pos.x-this.player.x,dz=tree.pos.z-this.player.z
+      const dist=Math.hypot(dx,dz),diff=Math.abs(angle(Math.atan2(dx,-dz)-this.yaw))
+      const weight=dist+diff*1.85-(tree.gold&&dist<9&&diff<1.24?2.8:0)
+      if(weight<score){score=weight;best=tree}
     }
-    return this.world.trees.filter(t=>t.state==='alive').sort((a,b)=>score(a)-score(b))[0]
+    return best
   }
   private move(dt:number){
     const input=this.input,pressed=(a:string,b:string)=>+(input.keys.has(a)||input.keys.has(b))
@@ -123,25 +151,37 @@ export class Game {
     const manual=right||forward||input.dx||input.dy
     input.dx=input.dy=0
     this.wait=Math.max(0,this.wait-dt)
-    const walking=new V(right,0,-forward).clampLength(0,1).applyAxisAngle(new V(0,1,0),-this.yaw)
-    const attack=input.queued||input.held
+    const walking=this.velocity.set(right,0,-forward).clampLength(0,1).applyAxisAngle(this.axis,-this.yaw)
+    if(input.press){
+      const press=input.press
+      const onMark=press!=='key'&&Math.hypot(press.x-this.aim.x,press.y-this.aim.y)<31
+      this.requested=press==='key'||onMark?this.target:
+        this.aim.pick(press.x,press.y,this.camera,this.world.trees)
+      this.precise=(onMark||this.aim.ready)&&this.target?.spot!==undefined?this.target:undefined
+      input.press=undefined
+      this.queued=true
+    }
+    if(manual)this.requested=undefined
+    if(this.requested?.state!=='alive')this.requested=undefined
+    const attack=this.queued||input.held
     if(!attack||manual||this.wait>0)this.auto=undefined
     else{
+      if(this.requested)this.auto=this.requested
       if(!this.auto||this.auto.state!=='alive')this.auto=this.focus()||this.nearest()
       if(this.auto){
-        const delta=this.auto.pos.clone().sub(this.player)
+        const delta=this.delta.subVectors(this.auto.pos,this.player)
         const dir=Math.atan2(delta.x,-delta.z)
-        this.yaw+=angle(dir-this.yaw)*Math.min(1,dt*8)
+        this.yaw+=clamp(angle(dir-this.yaw)*7,-3.85,3.85)*dt
         this.pitch+=(-Math.atan2(.4,Math.max(.55,delta.length()-this.auto.r))-this.pitch)*Math.min(1,dt*9)
-        if(delta.length()-this.auto.r>Math.min(2.96,this.tool.range-.23)){
+        if(delta.length()-this.auto.r>Math.min(innerWidth<innerHeight?3.41:2.96,this.tool.range-.17)){
           walking.copy(delta).normalize()
           // Steer around intervening stumps.
           for(const t of this.world.trees){
             if(t===this.auto)continue
-            const d=t.pos.clone().sub(this.player)
-            if(d.length()<t.r+1.38 && d.dot(walking)>0){
+            const d=this.delta.subVectors(t.pos,this.player)
+            if(d.lengthSq()<(t.r+1.38)**2 && d.dot(walking)>0){
               const s=d.x*walking.z-d.z*walking.x
-              walking.applyAxisAngle(new V(0,1,0),s>0?-1.16:1.16)
+              walking.applyAxisAngle(this.axis,s>0?-1.16:1.16)
             }
           }
         }
@@ -150,20 +190,31 @@ export class Game {
     this.player.addScaledVector(walking,dt*3.34)
     this.step+=dt*9*walking.length()
     for(const t of this.world.trees){
-      const d=this.player.clone().sub(t.pos),limit=t.r+(t.state==='alive'?1.02:.43)
-      if(d.length()<limit)this.player.copy(t.pos).add(d.setLength(limit))
+      const d=this.delta.subVectors(this.player,t.pos),limit=t.r+(t.state==='alive'?1.02:.43)
+      if(d.lengthSq()<limit*limit)this.player.copy(t.pos).add(d.setLength(limit))
     }
     this.player.z=clamp(this.player.z,-15,11.5)
     this.player.x=clamp(this.player.x,bank(this.player.z)+.52,12)
     this.target=this.focus()
+    if(this.auto&&this.auto!==this.target){
+      const v=this.delta.subVectors(this.auto.pos,this.player)
+      if(v.length()-this.auto.r<=this.tool.range&&Math.abs(angle(Math.atan2(v.x,-v.z)-this.yaw))<.09
+        &&Math.abs(this.pitch+Math.atan2(.4,v.length()-this.auto.r))<.19)
+        this.target=this.auto
+    }
     if(attack&&!this.wait&&this.swing<0&&(!this.auto||this.target===this.auto)){
       this.swing=0
       this.struck=false
-      input.queued=false
+      this.lock=this.target
+      this.critical=!!this.lock&&this.lock.spot!==undefined&&
+        (this.precise===this.lock||this.lock.pulse>.84)
+      this.queued=false
+      this.precise=this.requested=undefined
       this.hands.begin()
-      this.audio.windup()
+      this.audio.windup(this.frenzy||this.tool.speed>2.5)
     }
-    return walking.length()
+    this.stride+=(walking.length()-this.stride)*Math.min(1,dt*12)
+    return this.stride
   }
   private impact(tree:Tree){
     if(this.data.fever){
@@ -173,22 +224,33 @@ export class Game {
         if(this.heat>=1){
           this.feverTime=6
           this.onEvent('fever',0)
-          this.audio.rustle()
+          this.audio.fever()
         }
       }
     }
     this.idle=0
-    this.audio.hit(this.combo)
-    this.onEvent('hit',this.tool.power)
+    const power=this.tool.power*(this.critical?2:1)
+    this.contact.copy(this.aim.screen)
+    if(this.critical)this.data.critical++
+    this.audio.hit(this.combo,this.critical,this.frenzy)
+    this.onEvent(this.critical?'critical':'hit',power)
     this.freeze=this.frenzy?.022:.046
-    this.shake=this.frenzy?.042:.031
+    this.shake=this.critical?.054:this.frenzy?.042:.031
     const chop=(t:Tree,power:number)=>{
-      t.damage(power,this.player)
-      this.effects.hit(t,this.frenzy)
+      const crit=t===tree&&this.critical
+      const spot=t.spot
+      t.damage(power,this.player,crit)
+      this.effects.hit(t,this.frenzy,crit,spot)
       if(t.hp===0){
         this.audio.crack()
         this.data.felled++
-        save(this.data)
+        this.data.pending+=t.info.wood
+        if(t.gold){
+          this.data.golden++
+          this.onEvent('rare',t.info.wood)
+        }
+        const rank=rankIndex(this.data.felled)
+        if(rank!==rankIndex(this.data.felled-1))this.onEvent('rank',rank)
         if(t===tree){
           this.wait=this.frenzy?.48:1.14
           this.target=this.auto=undefined
@@ -196,12 +258,14 @@ export class Game {
         }
       }
     }
-    chop(tree,this.tool.power)
+    chop(tree,power)
     if(this.tool.splash>0)for(const t of this.world.trees){
       if(t!==tree&&t.state==='alive'&&tree.pos.distanceTo(t.pos)<=this.tool.splash)chop(t,Math.ceil(this.tool.power/2))
     }
+    if(this.critical||!tree.hp||this.tool.splash)save(this.data)
   }
   private collect=(value:number)=>{
+    this.data.pending-=value
     this.data.wood+=value
     save(this.data)
     this.audio.pickup()
@@ -221,13 +285,19 @@ export class Game {
       this.freeze-=dt
       return
     }
+    // The shrinking ring peaks once every two swings. A tap on the knot
+    // always wins, and uninterrupted chopping lands inside this window too.
+    if(this.target?.spot!==undefined){
+      const cycle=1/(this.tool.speed*(this.frenzy?2:1))+(this.frenzy?.022:.046)
+      this.target.pulse=(this.target.pulse+dt/(cycle*2))%1
+    }
     const speed=this.move(dt)
     if(this.swing>=0){
       this.swing+=dt*this.tool.speed*(this.frenzy?2:1)
       if(!this.struck&&this.swing>=.49){
         this.swing=.49
         this.struck=true
-        if(this.target)this.impact(this.target)
+        if(this.target&&this.target===this.lock)this.impact(this.target)
       }
       if(this.swing>=1)this.swing=-1
     }
@@ -238,7 +308,7 @@ export class Game {
         this.audio.crash()
         this.shake=.093
       }
-      if(tree.state==='falling'||tree.state==='growing'||(tree.state==='stump'&&tree.timer<.42))changing=true
+      if(tree.state==='falling'||tree.state==='growing'||(tree.state==='stump'&&tree.timer<.5))changing=true
     }
     if((changing&&!this.cache&&this.time-this.shadowFrame>.075)||(this.activeShadow&&!changing)){
       this.dirty=true
@@ -252,12 +322,17 @@ export class Game {
     const bob=sin(this.step)*speed
     this.camera.position.copy(this.player)
     this.camera.position.y=1.66+sin(this.time*1.68)*.009+bob*.039+sin(this.time*109)*tremor
-    this.camera.rotation.set(this.pitch-this.input.lookY+cos(this.time*72)*tremor*.23,-this.yaw-this.input.lookX+sin(this.time*88)*tremor*.16,sin(this.time*97)*tremor*.2,'YXZ')
+    this.glanceX+=(this.input.lookX-this.glanceX)*dt*7
+    this.glanceY+=(this.input.lookY-this.glanceY)*dt*7
+    this.camera.rotation.set(this.pitch-this.glanceY+cos(this.time*72)*tremor*.23,
+      -this.yaw-this.glanceX+sin(this.time*88)*tremor*.16,sin(this.time*97)*tremor*.2+bob*.009,'YXZ')
     const fov=62+this.input.zoom+(this.frenzy?5:0)+(innerWidth<innerHeight?7:0)
     this.camera.fov+=(fov-this.camera.fov)*Math.min(1,dt*9)
     this.camera.updateProjectionMatrix()
+    this.camera.updateMatrixWorld()
+    this.aim.update(this.target,this.player,this.camera,this.time)
     this.world.tick(dt,this.time,this.camera)
-    this.hands.tick(this.time,Math.max(0,this.swing),bob,this.frenzy)
+    this.hands.tick(this.time,Math.max(0,this.swing),bob,this.frenzy,this.struck?this.contact:this.aim.screen)
   }
   // Bound the number of frames in flight on slower GPUs. Simulation and
   // input remain independent from the rendering queue.

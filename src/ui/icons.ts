@@ -1,4 +1,6 @@
 const shapes={
+  hand:'<path d="M8 11V5a2 2 0 0 1 4 0v6-2a1.8 1.8 0 0 1 3.6 0v2a1.8 1.8 0 0 1 3.6 0v1a1.65 1.65 0 0 1 3.3 0v3q0 7-7 7h-2q-3 0-5-2l-6-7a2 2 0 0 1 3-2l2.5 2z"/>',
+  sparkle:'<path d="M11 1C12 9 14 11 21 12C14 13 12 15 11 23C10 15 8 13 1 12C8 11 10 9 11 1" fill="currentColor" stroke="none"/><path d="M20 2v4m-2-2h4"/>',
   sun:'<circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 1v2M12 21v2M1 12h2M21 12h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5M4.2 19.8l1.5-1.5M18.3 5.7l1.5-1.5"/>',
   sunrise:'<path d="M3 17h18M6 21h12M5 13a7 7 0 0 1 14 0ZM12 1v2M3 5l1.5 1.5m15 0L21 5M1 12h1m20 0h1"/>',
   sunset:'<path d="M2 18h20M6 22h12M6 14a6 6 0 0 1 12 0ZM12 1v4m-3-3 3 3 3-3M2 6l2 2m16 0 2-2"/>',

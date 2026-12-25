@@ -1,17 +1,22 @@
+export type Press={x:number,y:number} | 'key'
+
 export class Input{
   keys=new Set<string>()
-  down=false
-  queued=false
+  private down=false
+  private contact=-1
+  private holdTimer=0
+  press?:Press
   dx=0
   dy=0
   lookX=0
   lookY=0
   zoom=0
   active=false
+  buttonHeld=false
   stickX=0
   stickY=0
   constructor(canvas:HTMLCanvasElement,unlock:()=>void,hotkey:(k:string)=>void){
-    let x=0,y=0,drag=false,contact=-1
+    let x=0,y=0,drag=false
     window.addEventListener('keydown',e=>{
       if(e.altKey||e.metaKey||e.ctrlKey)return
       if(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code))return
@@ -20,7 +25,7 @@ export class Input{
       this.keys.add(e.code)
       if(e.code==='Space'){
         e.preventDefault()
-        if(!e.repeat)this.queued=true
+        if(!e.repeat)this.press='key'
       }
     })
     window.addEventListener('keyup',e=>this.keys.delete(e.code))
@@ -28,43 +33,57 @@ export class Input{
     canvas.addEventListener('contextmenu',e=>e.preventDefault())
     canvas.addEventListener('wheel',e=>{
       e.preventDefault()
-      this.zoom=Math.max(-14,Math.min(12,this.zoom+e.deltaY*.025))
+      if(!this.active)this.zoom=Math.max(-14,Math.min(12,this.zoom+e.deltaY*.025))
     },{passive:false})
     canvas.addEventListener('pointerdown',e=>{
-      if(this.active || contact>=0)return
+      if(this.active || this.contact>=0)return
       unlock()
-      canvas.setPointerCapture(contact=e.pointerId)
+      canvas.setPointerCapture(this.contact=e.pointerId)
       x=e.clientX;y=e.clientY
-      drag=e.button===2
-      if(!drag)this.down=this.queued=true
+      drag=e.button!==0
+      // Resolve a short tap on release so swiping doesn't also swing the axe.
+      if(!drag)this.holdTimer=window.setTimeout(()=>{
+        this.press={x,y}
+        this.down=true
+      },115)
     })
     canvas.addEventListener('pointermove',e=>{
-      if(e.pointerId===contact){
+      if(e.pointerId===this.contact){
         const mx=e.clientX-x,my=e.clientY-y
-        if(!drag&&Math.hypot(mx,my)>8){
+        if(!drag&&Math.hypot(mx,my)>(this.down?22:9)){
+          clearTimeout(this.holdTimer)
           drag=true
-          this.down=this.queued=false
+          this.down=false
+          this.press=undefined
         }
         if(drag){
           x=e.clientX;y=e.clientY
           this.dx+=mx*.0054;this.dy+=my*.004
+          this.lookX=this.lookY=0
         }
       }else if(e.pointerType==='mouse'){
-        this.lookX=(e.clientX/innerWidth-.5)*.092
-        this.lookY=(e.clientY/innerHeight-.5)*.071
+        this.lookX=(e.clientX/innerWidth-.5)*.067
+        this.lookY=(e.clientY/innerHeight-.5)*.052
       }
     })
     const end=(e:PointerEvent)=>{
-      if(contact===e.pointerId){this.down=false;contact=-1}
+      if(this.contact!==e.pointerId)return
+      clearTimeout(this.holdTimer)
+      if(e.type==='pointerup'&&!drag&&!this.down)this.press={x,y}
+      this.down=false;this.contact=-1
     }
     canvas.addEventListener('pointerup',end)
     canvas.addEventListener('pointercancel',end)
     canvas.addEventListener('lostpointercapture',end)
   }
-  get held(){return this.down||this.keys.has('Space')}
+  get held(){return this.down||this.buttonHeld||this.keys.has('Space')}
   clear(){
+    clearTimeout(this.holdTimer)
     this.keys.clear()
-    this.queued=this.down=false
+    this.press=undefined
+    this.contact=-1
+    this.buttonHeld=false
+    this.down=false
     this.dx=this.dy=this.stickX=this.stickY=0
   }
 }

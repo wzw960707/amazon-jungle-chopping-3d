@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Batch, V, polar, seed, tint, TAU, sin, shade, type Vec } from './geo'
-import { blooms, bush, fern, palm, vine } from './plants'
+import { blooms, bush, calathea, fern, palm, vine } from './plants'
 import { Tree } from './tree'
 
 export function bank(z:number){return -4.26+sin(z*.49)*.66 + Math.max(0,z*.44)}
@@ -10,7 +10,7 @@ function ground(scene:T.Scene){
   const g=new Batch()
   const color=(p:Vec)=>{
     const f=T.MathUtils.smoothstep(path(p.x,p.z)+rnd()*.49,.42,2.3)
-    return tint(0xe8a749).lerp(tint(0x85ad29),f).multiplyScalar(.8+rnd()*.31)
+    return tint(0xe5a658).lerp(tint(0x70ae3e),f).multiplyScalar(.8+rnd()*.31)
   }
   const row=(j:number)=>Array.from({length:42},(_,i)=>{
     const z=j*.65+(rnd()-.5)*.26
@@ -48,7 +48,9 @@ export function land(scene:T.Scene){
     [2,9.7,5,.88],[0,10.47,-1,1.05],[1,10,-8,.9],
     [4,1,-11,.89],[0,6.66,-10,.96],[2,4.4,-14,.86],[3,-2,-14.3,.98]
   ]
-  const trees=layout.map(([kind,x,z,size],i)=>new Tree(kind,x,z,size,i))
+  // One enchanted tree within the first few stops, another deeper in the forest.
+  const rare=[Math.random()<.5?2:3, [6,7,12,13,14,15][Math.floor(Math.random()*6)]]
+  const trees=layout.map(([kind,x,z,size],i)=>new Tree(kind,x,z,size,i,rare.includes(i)))
   trees.forEach(t=>scene.add(t.root))
   const rocks=new Batch(), grasses=new Batch(), plants=new Batch(), forest=new Batch(), distant=new Batch()
   function stone(p:Vec,s:number){
@@ -100,6 +102,14 @@ export function land(scene:T.Scene){
     [1.86,1.99,.86,0,1],[1.29,2.18,.69,0,0],[3.6,-3.32,1.07,1,0],
     [-3.39,-2.61,.85,1,0],[.13,-4.57,.8,1,0],[-1.3,-6,.97,0,1],
   ])cluster(new V(x,0,z),s,!!f,!!k)
+  const leafRnd=seed(900)
+  for(const [x,z,size] of [[-1.12,.79,.68],[1.18,.31,.75],[-1.78,1.31,.94],[2.02,1.68,1.12],
+    [-3.17,-4.72,.84],[3.81,-3.44,1.17],[7,3,.92],[-.11,-6.48,1.1],[4.1,5.52,1.2]]){
+    const p=new V(x,.016,z)
+    calathea(plants,p,size,leafRnd)
+    shade(scene,p,size*2.32,size*1.84)
+    if(x<2)blooms(plants,p.clone().add(new V(.07,0,.08)),size*1.48,leafRnd)
+  }
   // A second bank and taller, simplified trees give the forest depth.
   for(let i=0;i<220;i++){
     const a=i*2.4,r=14+rnd()*17
@@ -139,8 +149,9 @@ export function land(scene:T.Scene){
     bush(forest,p.clone().add(new V(0,-1.81,0)),1.57,rnd)
   }
   // Draw the distant canopy last, after opaque trunks have filled depth.
-  const canopy=forest.mesh(),back=distant.mesh(undefined,false)
-  canopy.renderOrder=2;back.renderOrder=3
-  scene.add(rocks.mesh(),plants.mesh(),grasses.mesh(undefined,false),canopy,back)
+  scene.add(rocks.mesh(),forest.mesh())
+  plants.tiles(scene,7,navigator.hardwareConcurrency>2)
+  grasses.tiles(scene,8,false)
+  distant.tiles(scene,9,false,3)
   return trees
 }

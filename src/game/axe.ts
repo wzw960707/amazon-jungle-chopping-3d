@@ -6,10 +6,10 @@ const handle=(g:Batch,id:number)=>{
   const ring=(y:number,h:number,r:number,s:number,color:number)=>{
     g.rod(new V(0,y,0),new V(0,y+h,0),r,s,color,10)
   }
-  ring(-1.42,1.67,.065,.082,0xac5625)
+  ring(-2,2.25,.065,.082,0xac5625)
   ring(.233,.035,.082,.072,0xe1974a)
-  ring(-1.39,.81,.073,.078,0x522e23)
-  for(let i=0;i<12;i++)ring(-1.4+i*.07,.056,.077,.083,i%2?0x7a3820:0x904422)
+  ring(-2,1.42,.073,.078,0x522e23)
+  for(let i=-8;i<12;i++)ring(-1.4+i*.07,.056,.077,.083,i%2?0x7a3820:0x904422)
   for(const i of [-.61,-.52,-.256,.178]){
     ring(i,.042,.092,.085,id?0xffbe4d:0x562e1a)
     ring(i+.034,.016,.089,.091,0xffbe58)
@@ -90,6 +90,13 @@ export class AxeView{
     const rim=new T.DirectionalLight(0xa4fff8,2.48)
     rim.position.set(5,3,-3)
     this.trail=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({transparent:true,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false,vertexColors:true}))
+    const trail=this.trail.geometry
+    trail.setAttribute('position',new T.BufferAttribute(new Float32Array(14*3),3).setUsage(T.DynamicDrawUsage))
+    trail.setAttribute('color',new T.BufferAttribute(new Float32Array(14*3),3).setUsage(T.DynamicDrawUsage))
+    const index:number[]=[]
+    for(let i=2;i<14;i+=2)index.push(i-2,i-1,i,i-1,i+1,i)
+    trail.setIndex(index)
+    this.trail.frustumCulled=false
     this.trail.renderOrder=-1
     this.scene.add(new T.HemisphereLight(0xfffaff,0xc5c8db,1.75),sun,rim,...this.hands,this.trail)
   }
@@ -113,7 +120,7 @@ export class AxeView{
     this.side=this.id===3?1-this.side:0
     this.coords=[]
   }
-  tick(t:number,f:number,walk:number,frenzy:boolean){
+  tick(t:number,f:number,walk:number,frenzy:boolean,point:Vec){
     const asp=this.aspect
     const scale=T.MathUtils.clamp(asp*.84,.55,1)*(this.id>=4?.78:1)
     this.hands.forEach((hand,i)=>{
@@ -125,14 +132,14 @@ export class AxeView{
       const x=asp*.565+.009*sin(t*1.45)+.14*scale*load
       const high=this.id>=4
       const y=(high?-.53:-.17)+.018*sin(t*2)+walk*.045+.109*load
-      hand.position.set(s*T.MathUtils.lerp(x,(high?.71:.32)*scale,hit),T.MathUtils.lerp(y,(high?-.15:.287)*scale,hit)+sin(hit*PI)*.13,0)
+      hand.position.set(s*T.MathUtils.lerp(x,(high?.71:.32)*scale+s*asp*point.x,hit),T.MathUtils.lerp(y,(high?-.15:.287)*scale+point.y,hit)+sin(hit*PI)*.13,0)
       hand.rotation.set(-.16+.18*hit,(-.33-.34*load+.32*hit)*s,(.34-.59*load+(high?1.09:.46)*hit+.012*sin(t*2))*s)
       const size=scale*(1-.14*hit+.08*load)
       hand.scale.set(size*s,size,size)
     })
     this.trail.visible=f>.23&&f<.68
     if(!this.trail.visible)return
-    const hand=this.hands[this.side],g=new Batch()
+    const hand=this.hands[this.side],g=this.trail.geometry
     hand.updateMatrix()
     const blade=this.id>=4
     for(const y of [1,-1]){
@@ -140,10 +147,15 @@ export class AxeView{
       this.coords.push(p.applyMatrix4(hand.matrix))
     }
     if(this.coords.length>14)this.coords.splice(0,2)
-    const c=tint(new T.Color(frenzy?'#ffb030':axes[this.id].trail))
-    for(let i=2;i<this.coords.length;i+=2)g.quad(this.coords[i-2],this.coords[i-1],this.coords[i+1],this.coords[i],tint(c,(i-2)/this.coords.length),tint(c,i/this.coords.length))
-    this.trail.geometry.dispose()
-    this.trail.geometry=g.geometry()
+    this.trail.material.color.set(frenzy?'#ffb030':axes[this.id].trail)
+    const positions=g.getAttribute('position'),colors=g.getAttribute('color')
+    this.coords.forEach((p,i)=>{
+      const brightness=(i-i%2)/this.coords.length
+      positions.setXYZ(i,p.x,p.y,p.z)
+      colors.setXYZ(i,brightness,brightness,brightness)
+    })
+    positions.needsUpdate=colors.needsUpdate=true
+    g.setDrawRange(0,(this.coords.length-2)*3)
     this.trail.material.opacity=(1-T.MathUtils.smoothstep(f,.46,.68))*.79
   }
 }

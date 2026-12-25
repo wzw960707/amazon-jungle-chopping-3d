@@ -1,43 +1,59 @@
-# 亚马逊丛林砍树 3D · 全部任务已完成
+# 亚马逊丛林砍树 3D · 成品打磨已完成
 
 ## 当前总目标与验收标准
-在 /wzw/kanshu 交付可无限游玩的纯前端丛林砍树游戏，具备本地 3D 场景、砍伐反馈与音效、自然再生、双模式、工具升级、天气时段切换及响应式操作界面，类型检查、生产构建和浏览器实测通过。以上目标已完成。
+保留现有离线第一人称砍树、双模式、六件工具和旧存档，交付有精准暴击、落地与拾取反馈、稀有奖励、清晰成长和响应式引导的精美雨林小游戏。验收要求为 npx tsc --noEmit 和 npm run build 零报错，Playwright + Chromium 生产版桌面与触屏实玩、截图检查、无页面错误及外部依赖。
 
-## 技术选型与里程碑
-Vite 7.3.8 + TypeScript 5.9.3 + Three.js 0.180.0，WebGL 2 渲染。模型、纹理、光效与粒子均由程序生成，非音乐声音由 Web Audio API 合成，中文字体为本地 Noto Sans SC 游戏字集。运行期间无需第三方服务。
+## 优化诊断（本轮开始前的基线）
+- 已读上一版交接、src 全部源码与工程配置。基线有五类树、藤蔓、河流、四时段三天气、Web Audio、商店、再生和低核心深度缓存。保留玩法与存档键 amazon-forest-save-1。
+- 现有焦点只按水平角与距离判断，准星固定且与鼠标偏移、实际切口分离。按下立即挥斧会误判转身，手机隐藏所有快捷提示。攻击被遮挡或靠近边界时需测自动导航。
+- 近景树皮有平直的重复斑块，受击区域纹理少，水面由平面与同向平移的三角纹构成，光柱有硬边。手机视野窄，低核心缓存会冻结静态层。
+- 无甜点暴击、稀有树或称号。倒树无回弹，原木沿直线缩小，拾取音高随机。狂热只有边缘染色，切换时的提示与耐久栏可能重叠。中文本地字集需要随新文案补全。
 
-- [x] 0. 检查空目录，创建 HANDOFF.md。
-- [x] 1. 初始化工程、模块目录、游戏数据、共享几何与存档。
-- [x] 2. 完成五种树木、地形、植被、光照、天气与生态。
-- [x] 3. 实现移动、挥斧、命中反馈、倒树、收集、再生、双模式和声音。
-- [x] 4. 接入 HUD、商店、设置、操作引导及触屏操作。
-- [x] 5. 完成浏览器实测、渲染优化及最终验收。
+## 升级规划
+- [x] 1. 核心交互。统一树干锁定、投影标记、拖动与选树，精准点击与节奏暴击、稀有树和成长状态。
+- [x] 2. 打击与收集。倒树惯性回弹、尘浪、弹跳弧线与拖尾，分层音效、拾取音阶、狂热强化。
+- [x] 3. 美术与界面。树皮和植被、光束、流动水面与生态，优化开局构图、桌面及触屏 HUD、成长展示和本地字集。
+- [x] 4. 实测。开发版逻辑与压力测试、构建、生产预览双端实玩和截图检查，修复验收问题并标记完成。
 
-## 已完成改动清单与当前文件结构
-- package.json、package-lock.json、tsconfig.json、.gitignore、vite.config.js、index.html、src/main.ts。dev 和 preview 均监听 0.0.0.0，分包加载 Three.js 引擎，入口装配 Game、Hud 和本地 FontFace。
-- src/game/data.ts 的 species、axes、load、save。五类树、六件工具与本地存档。储存键为 amazon-forest-save-1，保存累计砍伐、原木、装备、解锁记录与偏好。
-- src/world/geo.ts 的 Batch、softTexture 和 shade 负责批量几何、柔光和接触阴影。src/world/plants.ts 生成蕨类、花草、藤蔓、棕榈和蝴蝶。src/world/land.ts 的 land 与 bank 布置地貌、林地和可交互树木。
-- src/world/tree.ts 的 Tree.notch、damage、tick 负责 V 形缺口、受击、加速倾倒、树桩与再生。src/world/world.ts 的 World.configure 和 tick 管河流、光影、时段、天气、微风、雨丝、萤火和蝴蝶。
-- src/game/game.ts 的 Game.move、impact、update、draw、frame 管自动靠近、碰撞、伤害、顿帧、震动、连击与 6 秒双倍挥速。src/game/cache.ts 的 ForestCache.draw 缓存低核心设备的静态丛林和深度。
-- src/game/input.ts 的 Input 管鼠标、触摸与键盘。src/game/axe.ts 的 AxeView 管第一人称武器、弧形挥砍与拖尾。src/game/effects.ts 的 Effects 管木屑、树皮、叶片、尘土、冲击波、原木和自动收集。
-- src/audio/forest.ts 的 ForestAudio 负责声音解锁、连击音高、断裂、倒地、沙沙声、拾取、风雨、鸟鸣与虫鸣。声音和环境音可分别控制。
-- src/ui/hud.ts、src/ui/icons.ts、src/ui/style.css 实现模式、目标耐久、原木、装备、商店、环境、帮助、快捷键和触屏摇杆。src/ui/jungle.woff2 与 public/FONT-LICENSE.txt 提供本地字形和许可。
-- dist/ 为生产构建产物。原有 .codex_last_message.txt 未修改。
+## 已完成改动清单
+- 0. 开工前在 HANDOFF.md 记录诊断与规划。上一版工程基于 Three.js 0.180、Vite 7 和 TypeScript，入口 src/main.ts，核心为 src/game/game.ts，场景在 src/world，界面在 src/ui，合成声音在 src/audio/forest.ts。
+
+- 1. src/game/aim.ts 新增 Aim.pick 与 update，使用圆柱相交选树、投影受击点和脚下光环。src/game/input.ts 的 Input 区分轻点、按住和滑动。src/game/game.ts 的 move、impact、update 统一选树、节奏窗口、双倍伤害、镜头缓动和称号解锁。src/game/axe.ts 和 effects.ts 对齐斧刃与木屑。
+- 1. src/world/land.ts 随机布置两棵黄金古树，src/world/tree.ts 的 gild、damage、tick 负责金色变体、木纹和再生抽取。src/game/data.ts 兼容旧存档，新增累计暴击与金树计数。src/ui/hud.ts、style.css、jungle.woff2 接入光圈、飘字、称号与帮助。
+
+- 2. src/world/tree.ts 增加倾倒加速度、贴地角和阻尼回弹，src/game/cache.ts、game.ts 同步落地时间。src/game/effects.ts 增加落地散射、弹跳、金色粒子、分批磁吸，src/game/trails.ts 用一个动态缓冲绘制拾取弧线。
+- 2. src/audio/forest.ts 的 hit、fever、crash、pickup、configure 分层合成木材共振、暴击、狂热低音、落地和连续拾取，限制并发音量。src/ui/hud.ts、style.css 加入狂热金边、速度线、减弱动画与声音确认。
+
+- 3. src/world/light.ts 的 stream、lightShafts 和 Drifts 创建程序化林岸倒影、水面波纹、柔光、落叶与金树光点。src/world/world.ts 统一天气、光照和动态层。src/world/tree.ts、plants.ts、land.ts 细化树皮沟槽、苔藓、冠层、花叶和根部近景。
+- 3. src/game/game.ts、aim.ts、axe.ts、input.ts 调整竖屏初距、视角、标签投影和斧柄，加入独立触屏挥斧。src/ui/hud.ts、icons.ts、style.css 实现首树两步提示、平滑耐久、升级提醒、称号进度、触屏双控与面板操作，jungle.woff2 已补字。
+
+- 4. src/game/cache.ts 的 ForestCache.draw 缓存静止树冠并保留动态切口，倾倒和生长时更新整个树身。src/world/geo.ts 的 Batch.tiles 和 src/world/land.ts 按区域划分植被以便剔除视野外几何，src/world/world.ts 微调阴影负载。src/game/game.ts 限制渲染像素、复用移动向量，src/game/axe.ts 复用斧刃拖尾缓冲。src/ui/style.css 避免小屏提示与摇杆重叠，低核心关闭背景模糊。src/game/data.ts、game.ts 用 pending 支持倒树后未收完原木时刷新补发，旧存档仍有效。
+- 4. dist/ 为最终 Vite 构建。/mnt/data/amazon-forest.html 为独立离线单文件，含本地字体、样式、代码及许可。/mnt/data/amazon-pages.zip 根层是可部署的 index.html、assets 和字体、引擎许可。/mnt/data/amazon-source.zip 为源码快照。未向外部服务发布，未修改 vite.config.js、依赖清单、旧的 .codex_last_message.txt 或现有存档键。
 
 ## 已运行验证与真实结果
-- npm install 成功。Node v24.22.3，npm 11.19.1。各阶段和最终 npx tsc --noEmit 均通过。
-- 最终 npm run build 通过。Vite 转换 21 个模块，无警告或报错。输出 HTML、CSS、游戏入口以及 three-core、three-webgl 两个引擎包，最大 JS 包 324.29 kB。
-- npm run dev -- --port 5180 --strictPort 与 npm run preview -- --port 4180 --strictPort 分别通过 HTTP 200 和 Chromium 检查。5173 已有其他应用，未改动该进程。验收结束时开发服务在 5180，预览测试结束后已退出。
-- Playwright + Chromium 158 的生产页面实测通过 390×844 触摸和 1280×800 键盘操作，中文标签可见，普通红木首击 6 → 5，商店显示六件工具，切换荧光之夜和微雨成功。无页面异常、控制台错误或警告、失败请求及第三方网络请求。手机测试在拆分引擎包前，桌面测试在最终拆包后。
-- 独立开发版逻辑测试在浏览器中跳过逐帧绘制并加速模拟，验证点击、空格、按住连砍、倾倒与收集 8 原木、自动移动、狂热触发、再生、购买精钢手斧后 58 → 42 原木、刷新保留装备与余额、画质/天气切换、手机控件边界，全部断言通过。临时测试工具和日志在 /tmp/amazon-test，工程运行无需它们。
+- 基线 npm run dev -- --port 5180 --strictPort 启动，Chromium 1280×800 空格挥斧并成功截图 /tmp/amazon-test/before.jpg。容器仅一核，图像工具返回占位符，结合 Pillow 像素分析和 DOM 测量核验截图。
+
+- 阶段 1 的 npx tsc --noEmit 通过。/tmp/amazon-test/sim.cjs 通过 Playwright 驱动开发版并加速逻辑，跳过绘制与音频。验证转身不挥刀、第一斧 6 → 5、点击弱点 5 → 3、倒树入账 8、自动切树、狂热、称号计数。第一次测试假设 22 秒内一定遇到金树，随机位置使该断言失败。调整为单独寻找金树后实测 133 → 175，购买精钢手斧 175 → 159。
+
+- 阶段 1 的刷新与 390×844 控件边界检查也通过。阶段 2 的 npx tsc --noEmit、npm run build 通过。/tmp/amazon-test/physics.cjs 在 Chromium 实际启用 AudioContext 并分步运行逻辑，回弹角 1.620 → 1.539 弧度，暴击新增 56 木屑与 36 火花，6 根原木，拖尾缓冲出现 210 顶点，合计 8 原木。记录到拾取音高 392、440、494、523、587、659 Hz，断言全部通过。
+
+- 阶段 3 的 npx tsc --noEmit 和 npm run build 通过。/tmp/amazon-test/shot.cjs 在 1280×800 用 Chromium 渲染新版水面、光束和落叶，无着色器异常。env/bin/python font.py 从本地字库重建，报告仅换行符未收录。
+
+- 阶段 4 已完成。最终 npx tsc --noEmit、npm run build 及 git diff --check 均通过。Vite 7.3.8 构建 24 个模块，主 JS 139.73 kB，最大引擎分包 324.29 kB。index.html 资源路径均为 ./assets/。
+- /tmp/amazon-test 下 bash runprod finalplay.cjs mobile 和 bash runprod finalplay.cjs desktop 均通过。Playwright + Chromium 158 生产预览 390×844 触屏模拟与 1280×800 键鼠，首击 6 → 5、点木纹 5 → 3、长按砍倒、8 原木、首个称号、六件工具、开关声音、连击模式、荧光之夜和微雨正常。无页面异常、崩溃、控制台报错或警告、失败请求及外部资源请求。结果见 touch4.log 和 desk4.log。
+- bash withdev layout.cjs 初检发现 320×568 和 375×667 的提示条触碰摇杆。修复后复查 320×568、360×740、375×667、390×844、568×320、667×375、844×390、768×1024、1024×768、1280×800 的主控件边界、重叠及面板横向溢出，全部通过。第一轮夜景截图取帧过早，改为等待切换后连续提交 3 帧再截图。env/bin/python checks.py 验证 6 张截图的尺寸、对比度、目标区域颜色、日夜变化，字体 cmap 覆盖 272 个汉字及相关标点，缺失 0。/mnt/data/desktop-open.jpg、touch-mark.jpg、desktop-night.jpg 为实测截图。
+- bash withdev stress.cjs 跳过渲染和音频，模拟每件工具连续使用 120 秒，六件合计砍倒 352 棵，未出现超过 6 秒的寻路停滞。释放后再运行 20 秒，18 棵树均恢复存活，原木、木屑、火花全清空。最后一轮性能改动后又执行 physics.cjs 通过。
+- bash runprod finalextra.cjs 和直接打开 file:///mnt/data/amazon-forest.html 的 offline-test.cjs 均通过。测试强制使用非缓存渲染路径，模拟原木 9 加未收取 8，刷新结算 17，购买精钢手斧剩 1，空格砍伐耐久降到 4。本地独立 HTML 无网络请求。两个交付 ZIP 均完成完整性检查。
 
 ## 下一步
-全部开发与验收项目已完成，无待修复的测试失败。直接打开 http://localhost:5180/ 试玩。若进程已结束，在项目根目录运行 npm run dev -- --port 5180。生产预览可运行 npm run preview -- --port 4180。
+本轮开发与自动验收已完成，无未修复的自动测试失败。下载 /mnt/data/amazon-forest.html，用支持 WebGL 2 的浏览器直接打开。源码开发运行 npm run dev -- --port 5180，构建后用 npm run preview -- --port 4180。发布 GitHub Pages 时解压 amazon-pages.zip，将 index.html 和 assets 放在发布目录同一级。验收用服务已退出。
 
-按住鼠标或空格自动连砍与靠近树木，WASD 或方向键移动，拖动转身，滚轮缩放。触屏使用左侧摇杆。B 商店，H 帮助，M 静音，Esc 关闭面板。
+点击树干选树，按住鼠标、空格或右侧斧头连砍，点亮起的木纹可触发双倍伤害。WASD、方向键或左侧摇杆移动，拖动转身，滚轮缩放，B 商店，H 帮助，M 静音，Esc 关闭面板。
+
+若后续继续优化，先在目标手机和桌面独显上采样实际帧率和温升，并用耳机和手机外放复核音量。交接提示可用「请先阅读项目根目录的 HANDOFF.md，核对当前代码与进度后，直接从「下一步」继续完成剩余任务。」
 
 ## 关键约束与已排雷结论
-- 无外部模型、纹理、音效或字体 URL。Web Audio 在首次交互后解锁。浏览器自动化验证了音频代码路径，未进行真人听感评估。
-- 早期单核 SwiftShader 截图出现 page.screenshot: Timeout 70000ms exceeded。已增加 WebGL 帧队列限制、低核心静态森林缓存和分档分辨率，复测通过。软件渲染首帧及大幅转场仍较慢，未对真机帧率作保证。低性能设备可选流畅画质。
-- 无系统字体的浏览器曾出现中文空白，改用 FontFace 显式加载本地字集，已验证中文显示。后续新文案若用到字集外汉字，应补充字体子集或确保系统字体可用。
-- 初始环境无 git 命令，所有文件均直接写在当前目录。未引入后端或外部服务。
+- 保留 vite.config.js 的 base: './'。不得依赖外部资源，保留 public/FONT-LICENSE.txt，程序生成模型和声音。新文案可在 /tmp/amazon-test 使用 env/bin/python font.py 从本地 Noto Sans SC 补字。
+- 浏览器测试环境在 /tmp/amazon-test，使用 bash withdev 脚本名.cjs 启动，Chromium 路径 /tmp/chromium，依赖库位于 deps/usr/lib/x86_64-linux-gnu。SwiftShader 单核截图比真实 GPU 慢，保留渲染队列限制与低核心缓存，独立验证逻辑与可见渲染。
+- 单核 SwiftShader 是软件渲染。benchmark.cjs 在 390×844 记录到优化前后首帧三角形数 604424 → 484767，静止缓存命中时 13130 → 4330。优化后软件渲染仍可能耗时数百毫秒，首帧和大幅转场可达数秒。没有实机帧率或真人听感结论，截图通过程序分析核验，未人工目视评分。
+- /tmp/amazon-test 中的临时测试脚本、日志、离线导出脚本 offline.cjs 和字库仅用于本机验收，游戏不依赖该目录。离线文件和站点版各自保存进度。后续编辑源码后需重新构建，已导出的 ZIP、HTML 不会自动同步。

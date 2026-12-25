@@ -1,12 +1,17 @@
 import * as T from 'three'
 import { Batch, V, C, polar, PI, TAU, sin, glow, type Vec } from '../world/geo'
+import { Trails } from './trails'
 import { CUT } from './data'
 import type {Tree} from '../world/tree'
 
 type Particle={p:Vec,v:Vec,spin:Vec,size:Vec,life:number,color:T.Color,leaf:boolean}
-type Pickup={obj:T.Object3D,from:Vec,t:number,value:number}
+type Pickup={
+  obj:T.Object3D,from:Vec,v:Vec,side:Vec,t:number,value:number,
+  delay:number,gold:boolean,history:Vec[]
+}
 type Puff={obj:T.Sprite,life:number,delta:Vec}
 export class Effects{
+  private trails:Trails
   private particles:Particle[]=[]
   private logs:Pickup[]=[]
   private dust:Puff[]=[]
@@ -14,8 +19,12 @@ export class Effects{
   private wave=new T.Mesh(new T.RingGeometry(.88,1,48).rotateX(-PI/2),new T.MeshBasicMaterial({color:0xffdb91,transparent:true,depthWrite:false}))
   private block=new T.Object3D()
   private log:T.Mesh
+  private goldLog:T.Mesh
+  private sparks=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffe377}),240)
+  private flecks:{p:Vec,v:Vec,life:number}[]=[]
   private haze=new T.SpriteMaterial({map:glow,color:0xffd591,transparent:true,depthWrite:false})
   constructor(private scene:T.Scene){
+    this.trails=new Trails(scene)
     const g=new Batch()
     const a=new V(0,0,-.47),b=new V(0,0,.47)
     g.rod(a,b,.17,.18,0x8e4323,9)
@@ -26,11 +35,15 @@ export class Effects{
       }
     }
     this.log=g.mesh(undefined,false)
+    this.goldLog=this.log.clone()
+    this.goldLog.material=new T.MeshLambertMaterial({vertexColors:true,emissive:0xff9900,emissiveIntensity:.69})
+    this.sparks.count=0
+    this.sparks.frustumCulled=false
     this.wave.visible=false
     this.chips.frustumCulled=false
     this.chips.count=0
-    for(const m of [this.chips,this.wave,this.log])m.layers.set(1)
-    scene.add(this.chips,this.wave)
+    for(const m of [this.chips,this.wave,this.log,this.goldLog,this.sparks])m.layers.set(1)
+    scene.add(this.chips,this.wave,this.sparks)
   }
   private scatter(p:Vec,n:number,strength:number,leaves=false){
     for(let i=0;i<n;i++){
@@ -46,33 +59,52 @@ export class Effects{
     }
     if(this.particles.length>480)this.particles.splice(0,this.particles.length-480)
   }
-  hit(tree:Tree,fever:boolean){
-    const p=tree.pos.clone().addScaledVector(tree.direction,-tree.r)
-    p.y=CUT
-    this.scatter(p,fever?44:28,1)
-    if(!tree.hp)this.scatter(p,45,1.3)
+  private glitter(p:Vec,n:number){
+    for(let i=0;i<n;i++){
+      const v=polar(Math.random()*TAU,1+Math.random()*5,Math.random()*6-1)
+      this.flecks.push({p:p.clone(),v,life:.34+Math.random()*.71})
+    }
+    if(this.flecks.length>240)this.flecks.splice(0,this.flecks.length-240)
+  }
+  hit(tree:Tree,fever:boolean,critical:boolean,spot=0){
+    const p=tree.pos.clone().add(polar(tree.face+spot,tree.r,CUT))
+    this.scatter(p,(fever?44:28)*(critical?2:1),critical?1.28:1)
+    if(critical||tree.gold)this.glitter(p,critical?36:14)
+    if(!tree.hp){
+      this.scatter(p,45,1.3)
+      if(tree.gold)this.glitter(p,105)
+    }
   }
   land(tree:Tree){
     const at=(f:number)=>tree.pos.clone().addScaledVector(tree.direction,(tree.h-.7)*f)
     this.wave.position.copy(at(.45)).y=.04
     this.wave.visible=true
     this.wave.scale.setScalar(.1)
+    if(tree.gold)this.glitter(at(.46),165)
+    this.wave.material.color.set(tree.gold?0xffb81b:0xffe6ab)
     this.scatter(at(.5),43,1.6)
     this.scatter(at(.83),37,1.4,true)
     for(let j=0;j<22;j++){
       const obj=new T.Sprite(this.haze.clone())
       obj.layers.set(1)
       obj.position.copy(at(Math.random())).y=.24
+      if(tree.gold)obj.material.color.set(0xffb439)
       this.dust.push({obj,life:1,delta:polar(j*2.4,1+Math.random()*2,.5+Math.random())})
       this.scene.add(obj)
     }
-    const n=Math.min(8,Math.floor(tree.h*.76))
+    const n=tree.gold?14:Math.min(8,Math.floor(tree.h*.76),tree.info.wood)
+    const reward=tree.info.wood
     for(let i=0;i<n;i++){
-      const obj=this.log.clone(),from=at(.12+.78*i/n)
-      from.y=.33
+      const obj=(tree.gold?this.goldLog:this.log).clone()
+      const from=at(.12+.78*i/n),sign=i%2?1:-1
+      from.y=.48
+      const side=new V(-tree.direction.z,0,tree.direction.x).multiplyScalar(sign)
+      const v=tree.direction.clone().multiplyScalar((Math.random()-.5)*1.8)
+      v.addScaledVector(side,1.4+Math.random()*2.3).y=1.8+Math.random()*2.5
       obj.position.copy(from)
       obj.rotation.y=Math.atan2(tree.direction.x,tree.direction.z)
-      this.logs.push({obj,from,t:-i*.084,value:Math.floor(tree.info.wood/n)+(i<tree.info.wood%n?1:0)})
+      const value=Math.floor(reward/n)+(i<reward%n?1:0)
+      this.logs.push({obj,from,v,t:0,value,side,gold:tree.gold,history:[],delay:.5+i*(tree.gold?.061:.085)})
       this.scene.add(obj)
     }
   }
@@ -92,15 +124,45 @@ export class Effects{
     })
     this.logs=this.logs.filter(l=>{
       l.t+=dt
-      const f=T.MathUtils.smoothstep(l.t,.32,1.04)
-      l.obj.position.copy(l.from).lerp(player,f)
-      l.obj.position.y=.31+Math.abs(sin(Math.min(1,l.t/.45)*PI))*.67+1.49*sin(f*2.32)
-      l.obj.rotation.x+=dt*5
-      l.obj.rotation.z+=dt*3
-      l.obj.scale.setScalar((1-f)*1.24)
-      if(f===1){collect(l.value);this.scene.remove(l.obj);return false}
+      const {obj,v,from}=l
+      const f=T.MathUtils.smootherstep(l.t,l.delay,l.delay+.73)
+      if(f===1){collect(l.value);this.scene.remove(obj);return false}
+      if(l.t<l.delay){
+        v.y-=dt*15
+        from.addScaledVector(v,dt)
+        if(from.y<.22){
+          from.y=.22
+          v.y=Math.abs(v.y)*.44
+          v.x*=.72;v.z*=.72
+        }
+        obj.position.copy(from)
+      }else{
+        const arc=sin(f*PI)
+        obj.position.copy(from).lerp(player,f).addScaledVector(l.side,arc*.73)
+        obj.position.y+=f*1.41+arc*1.22
+        this.trails.track(l.history,obj.position,player,l.gold)
+      }
+      obj.rotation.x+=dt*(2.8+f*6)
+      obj.rotation.z+=dt*(l.side.x+l.side.z)*4
+      obj.scale.setScalar((1-f)*1.15)
       return true
     })
+    this.trails.flush()
+    let spark=0
+    this.flecks=this.flecks.filter(a=>{
+      if((a.life-=dt)<=0)return false
+      a.p.addScaledVector(a.v,dt)
+      a.v.multiplyScalar(1-2.4*dt)
+      a.v.y-=dt*3
+      this.block.position.copy(a.p)
+      this.block.scale.set(.021,.068,.021).multiplyScalar(Math.min(1,a.life*4))
+      this.block.rotation.set(a.life*6,spark,a.life*8)
+      this.block.updateMatrix()
+      this.sparks.setMatrixAt(spark++,this.block.matrix)
+      return true
+    })
+    this.sparks.count=spark
+    this.sparks.instanceMatrix.needsUpdate=true
     let count=0
     this.particles=this.particles.filter(p=>{
       if((p.life-=dt)<=0)return false

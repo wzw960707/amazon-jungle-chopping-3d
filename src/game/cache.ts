@@ -9,6 +9,8 @@ export class ForestCache{
   private flat=new T.OrthographicCamera(-1,1,1,-1,0,2)
   private key=''
   private dynamic=new Set<Tree>()
+  private lock?:Tree
+  private fixed=new T.PerspectiveCamera()
   constructor(){
     const mat=new T.ShaderMaterial({
       uniforms:{colorMap:{value:this.target.texture},depthMap:{value:this.target.depthTexture}},
@@ -28,16 +30,27 @@ export class ForestCache{
     const {position:p,rotation:r}=camera
     const {width,height}=renderer.domElement
     const key=[p.x.toFixed(2),p.z.toFixed(2),Math.round(r.y*20),Math.round(r.x*20),width,height,Math.round(camera.fov)].join()
+    // Only the cut changes on a standing tree. The crown joins the
+    // dynamic layer for the fall and regrowth, saving thousands of triangles.
+    if(tree!==this.lock){
+      if(this.lock)this.lock.band.layers.set(0)
+      this.lock=tree
+      if(tree)tree.band.layers.set(1)
+      dirty=true
+    }
     for(const t of trees){
-      const animate=t===tree||t.state==='falling'||t.state==='growing'||(t.state==='stump'&&t.timer<.45)
+      const animate=t.state==='falling'||t.state==='growing'||(t.state==='stump'&&t.timer<.5)
       if(animate===this.dynamic.has(t))continue
       if(animate)this.dynamic.add(t)
       else this.dynamic.delete(t)
       t.body.traverse(o=>o.layers.set(animate?1:0))
+      if(t===tree)t.band.layers.set(1)
       dirty=true
     }
     if(dirty||key!==this.key){
       this.key=key
+      this.fixed.copy(camera,false)
+      this.fixed.layers.set(1)
       this.target.setSize(width,height)
       camera.layers.set(0)
       renderer.setRenderTarget(this.target)
@@ -48,8 +61,7 @@ export class ForestCache{
     const bg=scene.background
     scene.background=null
     renderer.render(this.screen,this.flat)
-    camera.layers.set(1)
-    renderer.render(scene,camera)
+    renderer.render(scene,this.fixed)
     camera.layers.enable(0)
     scene.background=bg
   }

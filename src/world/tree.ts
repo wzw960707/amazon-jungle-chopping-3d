@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { CUT,species } from '../game/data'
+import { CUT,species,golden } from '../game/data'
 import { Batch, V, polar, seed, tint, TAU, PI, sin, cos, shade, unlit, type Vec } from './geo'
 import { bush, leaf, palm, vine } from './plants'
 
@@ -9,11 +9,19 @@ export class Tree {
   body=new T.Group()
   band:T.Mesh
   hp:number
-  info:typeof species[number]
+  gold=false
+  get info(){return this.gold?golden:species[this.kind]}
+  private wood: T.Mesh
+  private crown: T.Mesh
+  private original:T.BufferAttribute[]=[]
+  spot?:number
+  pulse=0
   state:'alive'|'falling'|'stump'|'growing'='alive'
   timer=0
   hit=0
   direction=new V()
+  private axis=new V()
+  private rest=0
   face=0
   r:number
   h:number
@@ -21,12 +29,13 @@ export class Tree {
   private colors:T.Color[]=[]
   private rnd:()=>number
   get pos(){return this.root.position}
-  constructor(public kind:number,x:number,z:number,size:number,id:number){
+  constructor(public kind:number,x:number,z:number,size:number,id:number,rare=false){
     this.rnd=seed(48945+id*925)
-    const rnd=this.rnd,info=this.info=species[kind]
+    const rnd=this.rnd,info=species[kind]
     this.r=info.r*size
     this.h=info.h*size
-    this.hp=info.hp
+    this.gold=rare
+    this.hp=this.info.hp
     this.pos.set(x,0,z)
     this.root.add(this.body)
     this.body.position.y=joint
@@ -34,7 +43,7 @@ export class Tree {
     const base=new Batch(),top=new Batch(),lights=new Batch()
     for(let i=0;i<sides;i++){
       this.radii.push(this.r*(.96+rnd()*.1))
-      this.colors.push(tint(info.bark,.8+rnd()*.55))
+      this.colors.push(tint(info.bark,.75+rnd()*.73))
     }
     const h=this.h,r=this.r
     this.section(base,-.1,joint,1.27,1,0,0,true)
@@ -106,6 +115,27 @@ export class Tree {
         fungus.ball(p.add(new V(0,.02,0)),.12,.038,.125,kind===3?0xcaffff:0xff7122)
       }
     }
+    if(kind!==2){
+      // Mossy brackets and clusters of young leaves catch the light below the canopy.
+      const detail=seed(223+id)
+      for(let i=0;i<5;i++){
+        const a=1.48+i*1.27,y=2.36+detail()*1.47
+        const p=polar(a,r*.96,y)
+        p.x+=lean*.12
+        bush(top,p,.35+detail()*.48,detail,7)
+        for(let j=0;j<5;j++){
+          const q=p.clone().add(polar(a+j*.29,.09,.06-j*.052))
+          top.ball(q,.11,.044,.097,tint(0x96bf37,.59+detail()*.52),j,true)
+        }
+      }
+      for(let i=0;i<31;i++){
+        const a=i*2.4,y=h*(.72+.28*detail())
+        const p=new V(lean*.8,y,0).add(polar(a,1.8+detail()*.83))
+        for(let j=-2;j<=2;j++){
+          leaf(top,p,a+.6*j,.46+detail()*.76,-.53,.39,.21,tint(info.crown,.61+detail()),3)
+        }
+      }
+    }
     if(kind===3){
       for(let i=0;i<15;i++){
         const a=i*2.4,y=1.9+rnd()*3,p=polar(a,r*1.02,y)
@@ -115,14 +145,36 @@ export class Tree {
       m.position.y=-joint
       this.body.add(m)
     }
-    this.root.add(base.mesh())
-    const crown=top.mesh()
+    this.wood=base.mesh()
+    this.root.add(this.wood)
+    const crown=this.crown=top.mesh()
     crown.position.y=-joint
     this.body.add(crown)
     this.band=new T.Mesh(this.notch(),crown.material)
     this.band.castShadow=this.band.receiveShadow=true
     this.band.position.y=-joint
     this.body.add(this.band)
+    if(kind!==2&&kind!==3)this.original=[this.wood,this.crown].map(m=>m.geometry.getAttribute('color').clone() as T.BufferAttribute)
+    if(this.gold)this.gild()
+  }
+  private gild(){
+    // Swap only the vertex tints. Regrowth keeps the original geometry and shaders.
+    ;[this.wood,this.crown].forEach((mesh,index)=>{
+      const source=this.original[index]
+      const attr=mesh.geometry.getAttribute('color') as T.BufferAttribute
+      if(this.gold){
+        const c=new T.Color()
+        for(let i=0;i<attr.count;i++){
+          c.fromBufferAttribute(source,i)
+          const leaf=c.g>c.r
+          const brightness=leaf?c.g:c.r
+          c.set(leaf?0xffc314:0xff9817).multiplyScalar(.38+brightness*2.7)
+          if(!leaf)c.g*=.68+brightness
+          attr.setXYZ(i,c.r,c.g,c.b)
+        }
+      }else attr.copyArray(source.array)
+      attr.needsUpdate=true
+    })
   }
   private vertex(i:number,y:number,f=1,offset=0){
     const v=polar(i*TAU/sides,this.radii[i%sides]*f,y)
@@ -135,12 +187,38 @@ export class Tree {
       const a=this.vertex(i,y,f,x),b=this.vertex(i+1,y,f,x)
       const c=this.vertex(i+1,Y,F,X),d=this.vertex(i,Y,F,X)
       const col=this.colors[i]
-      g.quad(a,b,c,d,base?tint(col,.4):col,col)
+      g.quad(a,b,c,d,base?tint(col,.35):tint(col,.93),tint(col,1.05))
+      // Each ridge has a tapered end, a lit bevel and a dark fissure.
+      const furrow=(u:number,v:number,depth:number)=>{
+        const bend=.064*sin(v*6+i*1.45)+.026*sin(v*14+i*3)
+        return a.clone().lerp(b,u+bend).lerp(d.clone().lerp(c,u+bend),v)
+          .add(polar((i+.5)*TAU/sides,depth))
+      }
+      for(let k=0;k<3;k++){
+        const u=.15+k*.33+.043*sin(i*8+k)
+        const start=.09+.14*sin(i+k)**2,end=.82+.15*cos(i*4.3+k)**2
+        const width=.045+.061*cos(i*k+1)**2
+        const dark=tint(col,.47),ridge=tint(col,1.36)
+        let last:Vec[]=[]
+        for(let j=0;j<=4;j++){
+          const f=j*.25,v=start+(end-start)*f,w=width*sin(PI*f)
+          const row=[furrow(u-w,v,.004),furrow(u,v,.009+w*.14),furrow(u+w*.61,v,.004)]
+          if(j){
+            g.quad(last[0],last[1],row[1],row[0],ridge)
+            g.quad(last[1],last[2],row[2],row[1],dark)
+          }
+          last=row
+        }
+      }
       const point=(t:number,h:number)=>a.clone().lerp(b,t).lerp(d.clone().lerp(c,t),h).add(polar((i+.5)*TAU/sides,.006))
       for(let j=0;j<8;j++){
-        const u=rnd()*.88+.03,v=rnd()*.77,w=.02+rnd()*.102,l=.05+rnd()*.25
+        const u=rnd()*.88+.03,v=rnd()*.77,w=.02+rnd()*.076,l=.05+rnd()*.18
         const color=tint(col,j%3===0?1.32:.43+rnd()*.35)
         g.quad(point(u,v),point(u+w,v+l*.18),point(u+w*.8,v+l),point(u+.02,v+l*.89),color)
+        if(base&&j<3&&i%3!==0){
+          const x=point(u,.17+j*.056+.11*sin(i))
+          g.ball(x,.074,.062,.077,tint(0x77a436,.63+.28*j),i,true)
+        }
       }
     }
   }
@@ -157,7 +235,7 @@ export class Tree {
       return {v,depth}
     }
     for(let i=0;i<sides;i++){
-      const col=this.colors[i]
+      const col=this.gold?tint(0xff8d11,.74+.28*sin(i*7)):this.colors[i]
       for(let j=0;j<6;j++){
         const a=ring(i,j),b=ring(i+1,j)
         const exposed=a.depth+b.depth>0 && j!==0 && j!==5
@@ -173,17 +251,28 @@ export class Tree {
         const m=.46+.24*sin(i*2.8)
         g.quad(stripe(m,joint+.02),stripe(m+.055,joint+.14),stripe(m+.027,CUT+.23),stripe(m-.029,CUT+.08),tint(col,.64))
         g.tri(stripe(.79,edge+.04),stripe(.85,CUT+.41),stripe(.69,CUT+.37),tint(col,1.29))
+        const n=.18+.57*cos(i*13)**2
+        g.quad(stripe(n,CUT-.06),stripe(n+.05,CUT+.09),stripe(n+.09,CUT+.41),stripe(n+.032,CUT+.28),tint(col,.47))
+        g.tri(stripe(n,CUT-.06),stripe(n+.031,CUT+.26),stripe(n-.025,CUT+.14),tint(col,1.4))
       }
     }
     return g.geometry()
   }
-  damage(amount:number,from:Vec){
+  damage(amount:number,from:Vec,critical=false){
     this.direction.subVectors(this.pos,from).setY(0).normalize()
     this.face=Math.atan2(-this.direction.x,-this.direction.z)
     this.hp=Math.max(0,this.hp-amount)
+    if(this.spot===undefined||critical){
+      this.pulse=.12
+      this.spot=(Math.random()<.5?-1:1)*(.17+Math.random()*.32)
+    }
     this.hit=.21
     this.rebuild()
-    if(!this.hp){this.state='falling';this.timer=0}
+    if(!this.hp){
+      this.state='falling';this.timer=0
+      this.axis.set(this.direction.z,0,-this.direction.x)
+      this.rest=PI*.5+Math.atan2(joint-this.r*.76,this.h-joint)
+    }
   }
   private rebuild(){
     this.band.geometry.dispose()
@@ -195,17 +284,26 @@ export class Tree {
       this.hit=Math.max(this.hit-dt,0)
       this.body.rotation.set(-this.direction.z*.025*sin(this.hit*30)*this.hit/.21,0,this.direction.x*.025*sin(this.hit*30)*this.hit/.21)
     }else if(this.state==='falling'){
-      const f=Math.min(1,this.timer/(.85+this.h*.036))
-      this.body.quaternion.setFromAxisAngle(new V(this.direction.z,0,-this.direction.x),(.16*f+.84*f*f)*PI*.5)
+      const f=Math.min(1,this.timer/(.69+this.h*.043))
+      const tilt=.09*f+.91*f**2.45+.013*sin(f*PI*6)*(1-f)
+      this.body.quaternion.setFromAxisAngle(this.axis,tilt*this.rest)
       if(f===1){
         this.state='stump';this.timer=0
         return true
       }
     }else if(this.state==='stump'){
-      this.body.visible=this.timer<.36
-      if(this.timer>.15)this.body.scale.setScalar(Math.max(0,1-(this.timer-.15)/.21))
+      if(this.body.visible){
+        const bounce=.145*Math.abs(sin(this.timer*14))*Math.exp(-this.timer*5.6)
+        this.body.quaternion.setFromAxisAngle(this.axis,this.rest-bounce)
+        this.body.scale.setScalar(1-T.MathUtils.smoothstep(this.timer,.19,.47))
+        this.body.visible=this.timer<.47
+      }
       if(this.timer>10){
         this.state='growing';this.timer=0
+        const rare=this.original.length>0&&Math.random()<.19
+        if(this.gold!==rare){this.gold=rare;this.gild()}
+        this.spot=undefined
+        this.hit=0
         this.hp=this.info.hp
         this.rebuild()
         this.body.rotation.set(0,0,0)

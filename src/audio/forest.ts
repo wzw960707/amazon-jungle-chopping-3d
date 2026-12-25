@@ -10,17 +10,24 @@ export class ForestAudio {
   private breeze!: GainNode
   private nextBird=0
   private nextBug=0
+  private nextWind=0
+  private nextPickup=0
+  private step=0
+  private nextCrack=0
+  private nextCrash=0
   constructor(private settings:Save){}
   unlock(){
     if(!window.AudioContext)return
     if(!this.ctx){
       const c=this.ctx=new AudioContext()
       const limiter=c.createDynamicsCompressor()
-      limiter.threshold.value=-14
+      limiter.threshold.value=-12
       limiter.ratio.value=5
+      limiter.attack.value=.004
+      limiter.release.value=.14
       limiter.connect(c.destination)
-      this.fx=c.createGain();this.fx.connect(limiter)
-      this.bed=c.createGain();this.bed.connect(limiter)
+      this.fx=c.createGain();this.fx.gain.value=0;this.fx.connect(limiter)
+      this.bed=c.createGain();this.bed.gain.value=0;this.bed.connect(limiter)
       this.noise=c.createBuffer(1,c.sampleRate*4,c.sampleRate)
       const a=this.noise.getChannelData(0)
       for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1
@@ -33,7 +40,7 @@ export class ForestAudio {
         v.gain.value=0
         return v
       }
-      this.rain=layer(4700,.71)
+      this.rain=layer(3200,.79)
       this.breeze=layer(485,.62)
       layer(194,1).gain.value=.094
       this.configure()
@@ -44,8 +51,8 @@ export class ForestAudio {
     if(!this.ctx)return
     const t=this.ctx.currentTime
     this.fx.gain.setTargetAtTime(this.settings.sound?.82:0,t,.026)
-    this.bed.gain.setTargetAtTime(this.settings.sound&&this.settings.ambient?.8:0,t,.11)
-    this.rain.gain.setTargetAtTime(this.settings.weather===2?.15:.016,t,.36)
+    this.bed.gain.setTargetAtTime(this.settings.sound&&this.settings.ambient?.64:0,t,this.settings.sound?.09:.018)
+    this.rain.gain.setTargetAtTime(this.settings.weather===2?.12:.012,t,.36)
   }
   pause(pause:boolean){
     if(pause)void this.ctx?.suspend()
@@ -77,25 +84,42 @@ export class ForestAudio {
     this.envelope(filter,amp,t,length,rise,false,pan)
     n.start(t,Math.random()*2);n.stop(t+length)
   }
-  windup(){
-    if(this.ctx)this.burst(480,2600,.28,.2,1.2,0,.082,.23)
+  windup(fast:boolean){
+    if(this.ctx&&this.settings.sound)this.burst(420,fast?2900:2100,.22,fast?.105:.2,1.2,0,fast?.041:.082,.23)
   }
-  hit(combo:number){
-    if(!this.ctx)return
+  hit(combo:number,critical:boolean,fever:boolean){
+    if(!this.ctx||!this.settings.sound)return
     const f=1+Math.min(combo,12)*.016+Math.random()*.055
     this.burst(2450*f,730,.98,.12,.69)
     this.burst(640*f,233,1.34,.24,3)
     this.sweep(198*f,77,.64,.22)
     this.sweep(554*f,401*f,.19,.115)
     this.burst(4900,1700,.35,.21,2,.038,.002,-.18)
-    this.rustle(.18)
+    this.sweep(fever?126:112,fever?45:61,fever?.52:.27,.29,.009)
+    if(critical){
+      this.burst(6100,1680,.36,.12,1,.014)
+      this.sweep(1180,1080,.16,.32,.009,false,-.18)
+      this.sweep(2200,2160,.068,.21,.026,false,.18)
+    }
+    this.rustle(fever?.09:.16)
+  }
+  fever(){
+    if(!this.ctx||!this.settings.sound)return
+    this.burst(330,3400,.49,.59,1.6,0,.21)
+    this.sweep(175,42,.76,.64)
+    this.sweep(122,39,.57,.54,.29)
+  }
+  confirm(){
+    if(this.ctx&&this.settings.sound)this.sweep(530,880,.09,.15)
+
   }
   rustle(volume=.52){
-    if(!this.ctx)return
-    for(let j=0;j<6;j++)this.burst(2600+Math.random()*1900,1100,volume*.46,.31,1.12,j*.05,.038,Math.sin(j)*.62)
+    if(!this.ctx||!this.settings.sound)return
+    for(let j=0;j<(volume<.2?3:6);j++)this.burst(2600+Math.random()*1900,1100,volume*.46,.31,1.12,j*.05,.038,Math.sin(j)*.62)
   }
   crack(){
-    if(!this.ctx)return
+    if(!this.ctx||!this.settings.sound||this.ctx.currentTime<this.nextCrack)return
+    this.nextCrack=this.ctx.currentTime+.11
     this.burst(339,75,.85,1.1,1.8,0,.24)
     for(let j=0;j<24;j++){
       const delay=.8*Math.random(),freq=320+Math.random()*1500
@@ -105,21 +129,36 @@ export class ForestAudio {
     this.rustle()
   }
   crash(){
-    if(!this.ctx)return
+    if(!this.ctx||!this.settings.sound||this.ctx.currentTime<this.nextCrash)return
+    this.nextCrash=this.ctx.currentTime+.11
     this.sweep(99,28,.82,.9)
     this.burst(128,53,2.8,1.58,.65)
     this.burst(830,128,1.05,.64,1)
-    this.rustle(.84)
+    this.burst(226,90,.67,.42,2,.23)
+    this.rustle(.7)
   }
   pickup(){
-    if(!this.ctx)return
-    this.sweep(680+Math.random()*60,1320,.13,.13)
-    this.burst(2180,640,.198,.078,2)
+    if(!this.ctx||!this.settings.sound)return
+    // Keep a little separation even if multiple logs arrive on the same frame.
+    const t=this.ctx.currentTime
+    if(t-this.nextPickup>.41)this.step=0
+    const delay=Math.max(0,this.nextPickup-t)
+    if(delay>.17)return
+    const step=Math.min(13,this.step++)
+    const semitones=[0,2,4,5,7,9,11][step%7]+12*Math.floor(step/7)
+    const hz=392*2**(semitones/12),pan=step%2?.18:-.18
+    this.nextPickup=t+delay+.046
+    this.sweep(hz*1.04,hz,.135,.24,delay,false,pan)
+    this.sweep(hz*2.02,hz*2,.035,.15,delay,false,-pan)
+    this.burst(2180,640,.105,.068,2,delay)
   }
   tick(){
     if(!this.ctx||!this.settings.sound||!this.settings.ambient)return
     const t=this.ctx.currentTime,night=this.settings.time===3
-    this.breeze.gain.setTargetAtTime(.091+.027*Math.sin(t*.53)+.015*Math.sin(t*1.2),t,.24)
+    if(t>this.nextWind){
+      this.nextWind=t+.21
+      this.breeze.gain.setTargetAtTime(.082+.03*Math.sin(t*.53)+.018*Math.sin(t*1.2),t,.24)
+    }
     if(t>this.nextBug){
       this.nextBug=t+.41+Math.random()*(night?.47:2)
       const pan=Math.random()*1.8-.9
