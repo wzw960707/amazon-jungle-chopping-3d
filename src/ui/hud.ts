@@ -1,3 +1,4 @@
+import {bonus} from '../camp/state'
 import { fieldGuide } from '../world/animals'
 import { axes, quality, ranks, rankIndex, save, times, weathers } from '../game/data'
 import type { Game } from '../game/game'
@@ -186,14 +187,14 @@ export class Hud{
       const room=Math.min(112,innerWidth*.29)
       $('tree').style.left=Math.max(room,Math.min(innerWidth-room,aim.center))+'px'
     }
-    const k=t?t.info.name:''
+    const k=t?t.info.name+d.camp.level:''
     if(this.lastTarget!==k){
       this.lastTarget=k
       $('tree').classList.toggle('gold',!!t?.gold)
       if(!t)$('tree').replaceChildren()
       else{
         const max=t.info.hp
-        $('tree').innerHTML=`<div><b>${t.info.name}</b><span>${logIcon}+${t.info.wood}</span></div>
+        $('tree').innerHTML=`<div><b>${t.info.name}</b><span>${logIcon}+${t.info.wood+bonus(d.camp)}</span></div>
           <div class="hp" role="meter" aria-label="树木耐久" aria-valuenow="${t.hp}" aria-valuemin="0" aria-valuemax="${max}">
           <i></i><em style="background-size:${100/Math.min(max,12)}% 100%"></em></div>`
       }
@@ -321,6 +322,7 @@ export class Hud{
        <h3>双倍暴击</h3>
        <p>第一斧会露出金色木纹。点中木纹，或等光圈收拢发亮时挥斧，伤害翻倍。按住连砍也能触发暴击。寻找金色树干的黄金古树，可获得 42 原木。</p>
        <h3>雨林图鉴</h3><p>在右上角雨林环境中查看已发现的动物。惊起鸟群有机会掉落幸运彩羽，自动拾取可得 3 原木。</p>
+       <h3>河畔营地</h3><p>按 E 与附近场地互动，C 打开木屋，F 前往码头。建好栈桥后点击水面或按空格抛竿，在咬钩时收竿。渔获可售出、放养、喂食或建造。收起面板后点击伙伴可抚摸。</p>
        <h3>探索雨林</h3>
        <p>W A S D 或方向键移动。移动鼠标微调视角，拖动转身，滚轮缩放。触屏可用左侧摇杆移动，滑动转身。</p>
        <h3>两种玩法</h3>

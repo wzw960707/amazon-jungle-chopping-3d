@@ -94,7 +94,7 @@ export class Effects{
       this.scene.add(obj)
     }
     const n=tree.gold?14:Math.min(8,Math.floor(tree.h*.76),tree.info.wood)
-    const reward=tree.info.wood
+    const reward=tree.reward||tree.info.wood
     for(let i=0;i<n;i++){
       const obj=(tree.gold?this.goldLog:this.log).clone()
       const from=at(.12+.78*i/n),sign=i%2?1:-1

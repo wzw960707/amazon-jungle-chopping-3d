@@ -1,3 +1,5 @@
+import {Camp} from '../camp/camp'
+import {bonus} from '../camp/state'
 import * as T from 'three'
 import { ForestAudio } from '../audio/forest'
 import { V, cos, sin } from '../world/geo'
@@ -30,6 +32,7 @@ export class Game {
   get cinematic(){return this.slow>0}
   hands=new AxeView()
   input:Input
+  camp:Camp
   target?:Tree
   combo=0
   heat=0
@@ -71,7 +74,8 @@ export class Game {
     const canvas=this.renderer.domElement
     document.body.prepend(canvas)
     this.camera.layers.enable(1)
-    this.input=new Input(canvas,()=>this.audio.unlock(),k=>this.onKey(k))
+    this.input=new Input(canvas,()=>this.audio.unlock(),k=>{if(!this.camp.key(k))this.onKey(k)})
+    this.camp=new Camp(this)
     document.body.classList.toggle('lite',!!this.cache)
     this.world.weather.onThunder=s=>this.audio.thunder(s)
     this.renderer.autoClear=false
@@ -83,6 +87,16 @@ export class Game {
       this.audio.pause(document.hidden)
       this.last=performance.now()
     })
+  }
+  get bankAtPlayer(){return bank(this.player.z)}
+  switchView(active:boolean){
+    this.cancel()
+    this.swing=-1
+    this.target=this.lock=undefined
+    this.struck=false
+    this.slow=0
+    this.hands.scene.visible=!active
+    this.dirty=true
   }
   get tool(){return axes[this.data.axe]}
   get frenzy(){return this.feverTime>0}
@@ -251,17 +265,19 @@ export class Game {
       if(t.hp===0){
         this.audio.crack()
         this.data.felled++
-        this.data.pending+=t.info.wood
+        t.reward=t.info.wood+bonus(this.data.camp)
+        this.data.camp.fruit=Math.min(9999,this.data.camp.fruit+1)
+        this.data.pending+=t.reward
         if(t.gold){
           this.data.golden++
-          this.onEvent('rare',t.info.wood)
+          this.onEvent('rare',t.reward)
         }
         const rank=rankIndex(this.data.felled)
         if(rank!==rankIndex(this.data.felled-1))this.onEvent('rank',rank)
         if(t===tree){
           this.wait=this.frenzy?.48:1.14
           this.target=this.auto=undefined
-          this.onEvent('fall',t.info.wood)
+          this.onEvent('fall',t.reward)
         }
       }
     }
@@ -298,7 +314,8 @@ export class Game {
       const cycle=1/(this.tool.speed*(this.frenzy?2:1))+(this.frenzy?.022:.046)
       this.target.pulse=(this.target.pulse+dt/(cycle*2))%1
     }
-    const speed=this.move(dt)
+    if(this.camp.view)this.input.clear()
+    const speed=this.camp.view?0:this.move(dt)
     if(this.swing>=0){
       this.swing+=dt*this.tool.speed*(this.frenzy?2:1)
       if(!this.struck&&this.swing>=.49){
@@ -339,12 +356,14 @@ export class Game {
     this.camera.rotation.set(this.pitch-this.glanceY+cos(this.time*72)*tremor*.23,
       -this.yaw-this.glanceX+sin(this.time*88)*tremor*.16,sin(this.time*97)*tremor*.2+bob*.009,'YXZ')
     const fov=62+this.input.zoom-(this.cinematic?5:0)+(this.frenzy?5:0)+(innerWidth<innerHeight?7:0)
-    this.camera.fov+=(fov-this.camera.fov)*Math.min(1,dt*9)
+    if(this.camp.view)this.camp.camera()
+    else this.camera.fov+=(fov-this.camera.fov)*Math.min(1,dt*9)
     this.camera.updateProjectionMatrix()
     this.camera.updateMatrixWorld()
     this.aim.update(this.target,this.player,this.camera,this.time)
     this.world.tick(dt,this.time,this.camera)
     this.animals.tick(dt,this.time,this.camera)
+    this.camp.tick(dt,this.time)
     this.hands.tick(this.time,Math.max(0,this.swing),bob,this.frenzy,this.struck?this.contact:this.aim.screen)
   }
   // Bound the number of frames in flight on slower GPUs. Simulation and
@@ -384,5 +403,6 @@ export class Game {
     }
     if(!this.paused||this.dirty)this.draw()
     this.onFrame()
+    this.camp.frame()
   }
 }

@@ -152,6 +152,19 @@ export class ForestAudio {
     this.sweep(hz*2.02,hz*2,.035,.15,delay,false,-pan)
     this.burst(2180,640,.105,.068,2,delay)
   }
+  hammer(){
+    if(!this.ctx||!this.settings.sound)return
+    for(let i=0;i<4;i++){
+      this.burst(1600,330,.52,.106,2,.25+i*.23)
+      this.sweep(246+i*32,87,.36,.16,.26+i*.23)
+    }
+  }
+  splash(caught=false){
+    if(!this.ctx||!this.settings.sound)return
+    this.burst(930,4800,.31,.42,.85,0,.052)
+    for(let i=0;i<4;i++)this.sweep(380+i*51,780+i*80,.072,.12,.041*i)
+    if(caught)this.sweep(740,1290,.14,.4,.18)
+  }
   chirp(kind:number){
     if(!this.ctx||!this.settings.sound)return
     const f=kind?1140:1960

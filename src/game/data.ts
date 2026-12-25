@@ -1,3 +1,4 @@
+import {readCamp,type CampData} from '../camp/state'
 export const species = [
   {name:'普通红木', hp:6, wood:8, r:0.64, h:8, bark:0x984b2a, crown:0x52ac36},
   {name:'高大木棉', hp:10, wood:15, r:0.78, h:11, bark:0x816043, crown:0x7eb83c},
@@ -30,6 +31,7 @@ export const AUTO=5
 export const quality = ['流畅','均衡','高清']
 export const CUT = 1.26
 export interface Save {
+  camp:CampData
   wood: number
   pending: number
   felled: number
@@ -50,7 +52,7 @@ export interface Save {
 }
 const key = 'amazon-forest-save-1'
 export function load(): Save {
-  const initial: Save = {wood:0,pending:0,found:[],felled:0,critical:0,golden:0,owned:[0],axe:0,fever:false,sound:true,ambient:true,
+  const initial: Save = {camp:readCamp(),wood:0,pending:0,found:[],felled:0,critical:0,golden:0,owned:[0],axe:0,fever:false,sound:true,ambient:true,
     shake:true,hints:true,time:0,weather:AUTO,flashes:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:innerWidth < 700 || navigator.hardwareConcurrency<=2 ? 1 : 2}
   try {
     const data = JSON.parse(localStorage.getItem(key) || '{}')
@@ -62,6 +64,7 @@ export function load(): Save {
     if(Number.isSafeInteger(data.pending)&&data.pending>0&&Number.isSafeInteger(initial.wood+data.pending))
       initial.wood+=data.pending
     if(Array.isArray(data.found))initial.found=[0,1,2,3,4,5,6].filter(i=>data.found.includes(i))
+    initial.camp=readCamp(data.camp)
     if (Array.isArray(data.owned)) initial.owned=axes.map((_,i)=>i).filter(i=>!i || data.owned.includes(i))
     if (initial.owned.includes(data.axe)) initial.axe=data.axe
     for (const [k,choices] of [['time',times],['weather',weathers],['quality',quality]] as const)

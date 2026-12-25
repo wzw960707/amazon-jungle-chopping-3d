@@ -9,6 +9,7 @@ export class Tree {
   body=new T.Group()
   band:T.Mesh
   hp:number
+  reward=0
   gold=false
   get info(){return this.gold?golden:species[this.kind]}
   private wood: T.Mesh

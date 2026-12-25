@@ -30,7 +30,7 @@ function add(parent:T.Object3D,obj:T.Object3D){
   obj.traverse(m=>m.layers.set(1))
   parent.add(obj)
 }
-function bird(toucan:boolean){
+export function bird(toucan:boolean){
   const g=new Batch(),root=new T.Group()
   const body=toucan?0x172740:0xf93321
   ball(g,0,.16,0,.225,.155,.124,body)
@@ -67,7 +67,7 @@ function bird(toucan:boolean){
   return {root,wings}
 }
 
-function capybara(){
+export function capybara(){
   const root=new T.Group(),g=new Batch(),head=new Batch()
   ball(g,0,.405,0,.578,.359,.328,0xad6934)
   ball(g,-.16,.472,0,.447,.304,.312,0xbf8047)
@@ -94,7 +94,7 @@ function capybara(){
   return {root,legs,face}
 }
 
-function frog(id:number){
+export function frog(id:number){
   const g=new Batch(),skin=[0x159cff,0xff5522,0xffd30b][id%3]
   ball(g,0,.068,0,.126,.075,.093,skin)
   ball(g,.083,.103,0,.091,.059,.093,skin)
