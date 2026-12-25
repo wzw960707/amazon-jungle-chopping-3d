@@ -10,16 +10,22 @@ export class ForestCache{
   private key=''
   private dynamic=new Set<Tree>()
   private lock?:Tree
+  private climate=new T.Vector3()
+  private lightKey=''
+  weather(cover:number,clear:number,flash:number){
+    this.climate.set(cover,clear,flash)
+  }
   private fixed=new T.PerspectiveCamera()
   constructor(){
     const mat=new T.ShaderMaterial({
-      uniforms:{colorMap:{value:this.target.texture},depthMap:{value:this.target.depthTexture}},
+      uniforms:{climate:{value:this.climate},colorMap:{value:this.target.texture},depthMap:{value:this.target.depthTexture}},
       vertexShader:'varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader:`uniform sampler2D colorMap,depthMap;
+      fragmentShader:`uniform vec3 climate; uniform sampler2D colorMap,depthMap;
         varying vec2 v;
         void main(){
           gl_FragDepth=texture2D(depthMap,v).r;
           gl_FragColor=texture2D(colorMap,v);
+          gl_FragColor.rgb+=climate.z*vec3(.43,.53,.7);
           #include <colorspace_fragment>
         }`
     })
@@ -47,7 +53,9 @@ export class ForestCache{
       if(t===tree)t.band.layers.set(1)
       dirty=true
     }
-    if(dirty||key!==this.key){
+    const mood=[Math.round(this.climate.x*2),Math.round(this.climate.y*2)].join()
+    if(dirty||key!==this.key||mood!==this.lightKey){
+      this.lightKey=mood
       this.key=key
       this.fixed.copy(camera,false)
       this.fixed.layers.set(1)

@@ -1,3 +1,4 @@
+import { fieldGuide } from '../world/animals'
 import { axes, quality, ranks, rankIndex, save, times, weathers } from '../game/data'
 import type { Game } from '../game/game'
 import { icon, logIcon, toolIcon, type Icon } from './icons'
@@ -5,9 +6,9 @@ import './style.css'
 
 const $=(id:string)=>document.getElementById(id)!
 const timeIcons:Icon[]=['sunrise','sun','sunset','moon']
-const weatherIcons:Icon[]=['sun','mist','rain']
+const weatherIcons:Icon[]=['sun','mist','rain','storm','rainbow','cycle']
 type Panel='shop'|'settings'|'help'|'climate'|''
-type Flag='sound'|'ambient'|'shake'|'hints'
+type Flag='sound'|'ambient'|'shake'|'hints'|'flashes'
 export class Hud{
   private panel:Panel=''
   private noticeTimer=0
@@ -40,6 +41,7 @@ export class Hud{
         <path d="M16 31Q18 15 32 16T48 31Q49 46 32 48T16 31Z" stroke="#fff4b5" stroke-width="2"/>
         <path fill="#fffcc9" d="M32 18Q33 31 44 32Q33 33 32 46Q31 33 20 32Q31 31 32 18"/>
       </svg></div>
+      <div id="wild" role="status"></div>
       <div id="achievement" role="status"></div>
       <div id="notice" role="status"></div>
       <div id="guide" class="glass"></div>
@@ -75,6 +77,22 @@ export class Hud{
       if(key==='KeyB')this.open(this.panel==='shop'?'':'shop')
       if(key==='KeyH')this.open(this.panel==='help'?'':'help')
       if(key==='KeyM')this.action('sound')
+    }
+    const queue:string[]=[]
+    let busy=false
+    const show=()=>{
+      const message=queue.shift()
+      if(!message){busy=false;return}
+      busy=true
+      const badge=$('wild')
+      badge.innerHTML=icon('leaf')+message
+      badge.animate([{opacity:0,transform:'translateY(-7px)'},{opacity:1,transform:'none',offset:.12},
+        {opacity:1,offset:.8},{opacity:0}],2350).onfinish=show
+    }
+    game.animals.onFind=(id,bonus)=>{
+      if(bonus)queue.unshift('幸运彩羽　+3 原木')
+      else queue.push('生态发现　'+fieldGuide[id][0])
+      if(!busy)show()
     }
     game.onEvent=(type,value)=>{
       if(type==='hit'||type==='critical'){
@@ -196,7 +214,11 @@ export class Hud{
         $('heat').style.width=p+'%'
       }
     }
-    $('app').classList.toggle('burning',g.frenzy)
+    const sky=$('sky').querySelector('span')!
+    const label=(d.weather===5?'自动 · ':'')+weathers[g.world.weather.current]
+    if(sky.textContent!==label)sky.textContent=label
+    $('app').classList.toggle('burning' ,g.frenzy)
+    $('app').classList.toggle('epic',g.cinematic)
     $('app').classList.toggle('steady',!d.shake)
   }
   private sync(){
@@ -225,7 +247,7 @@ export class Hud{
         d.fever=key==='frenzy'
         this.notice(d.fever?'连续命中 8 次，触发双倍挥速':'禅意模式  ·  自在挥斧')
         break
-      case 'sound':case 'ambient':case 'shake':case 'hints':
+      case 'sound':case 'ambient':case 'shake':case 'hints':case 'flashes':
         d[key]=!d[key]
         if(key==='ambient'&&d.ambient)d.sound=true
         break
@@ -260,7 +282,7 @@ export class Hud{
     }else save(this.game.data)
   }
   private options(title:string,key:'time'|'weather'|'quality',items:string[],icons?:Icon[]){
-    return '<h3>'+title+'</h3><div class="options">'+items.map((item,i)=>
+    return '<h3>'+title+'</h3><div class="options '+key+'">'+items.map((item,i)=>
       `<button data-action="${key}-${i}" aria-pressed="${this.game.data[key]===i}">${icons?icon(icons[i]):''}${item}</button>`).join('')+'</div>'
   }
   private renderPanel(){
@@ -269,11 +291,14 @@ export class Hud{
     const title={shop:'工具商店',climate:'雨林环境',settings:'游戏设置',help:'操作指引'}[p]
     let content=''
     const climate=this.options('时段','time',times,timeIcons)+this.options('天气','weather',weathers,weatherIcons)
-    if(p==='climate')content=climate
+    if(p==='climate')content=climate+
+      '<p>动态天气每两分钟流转一轮。雨后向河流上游寻找彩虹。</p>'+
+      '<h3>雨林图鉴　'+d.found.length+' / '+fieldGuide.length+'</h3><div class="species">'+
+      fieldGuide.map(([name,tip],i)=>'<div class="'+(d.found.includes(i)?'found':'')+'"><b>'+name+'</b><small>'+tip+'</small></div>').join('')+'</div>'
     if(p==='settings'){
       const toggle=(text:string,key:Flag)=>`<button class="line" data-action="${key}" role="switch" aria-checked="${d[key]}">${text}<i></i></button>`
       content=this.options('画质','quality',quality)+climate+'<h3>声音与操作</h3>'+
-        toggle('全部声音','sound')+toggle('雨林环境音','ambient')+toggle('镜头震动','shake')+toggle('操作提示','hints')+
+        toggle('全部声音','sound')+toggle('雨林环境音','ambient')+toggle('震动与慢镜','shake')+toggle('闪电亮光','flashes')+toggle('操作提示','hints')+
         '<button data-action="help" class="line">操作指引 '+icon('help')+'</button>'
     }
     if(p==='shop'){
@@ -295,6 +320,7 @@ export class Hud{
        <p>点树干选树，点击或按空格挥斧。按住屏幕、空格或右侧斧头可连续砍伐并自动靠近下一棵树。树倒下后，原木会自动飞入背包。树桩会重新生长。</p>
        <h3>双倍暴击</h3>
        <p>第一斧会露出金色木纹。点中木纹，或等光圈收拢发亮时挥斧，伤害翻倍。按住连砍也能触发暴击。寻找金色树干的黄金古树，可获得 42 原木。</p>
+       <h3>雨林图鉴</h3><p>在右上角雨林环境中查看已发现的动物。惊起鸟群有机会掉落幸运彩羽，自动拾取可得 3 原木。</p>
        <h3>探索雨林</h3>
        <p>W A S D 或方向键移动。移动鼠标微调视角，拖动转身，滚轮缩放。触屏可用左侧摇杆移动，滑动转身。</p>
        <h3>两种玩法</h3>

@@ -1,6 +1,30 @@
-# 亚马逊丛林砍树 3D · 成品打磨已完成
+# 亚马逊丛林砍树 3D · 动态天气与动物生态升级已完成
 
 ## 当前总目标与验收标准
+实现手动与自动渐变天气、降雨风场与雷虹、雨林动物互动、持久图鉴与巨树慢镜。保持纯本地资源、旧存档、相对部署路径和低画质核心玩法，类型、构建、双端浏览器及长运行验证通过。
+
+## 本轮里程碑
+- [x] A. 天气控制、风雨、湿光、闪电雷声、雾与彩虹，接入模式和存档。
+- [x] B. 分层动物、惊飞与拾取、发现提示和图鉴，巨树镜头与效果，补字。
+- [x] C. 核对低画质、生产版双端实测、长期资源占用，更新交付。
+
+## 本轮已完成改动与验证
+- A. src/world/weather.ts Weather.select/tick、world.ts illuminate、light.ts Drifts 创建五段渐变、阵风、雨圈水花、雾、雷光与彩虹。src/game/cache.ts、game.ts 接入缓存与雷声，src/audio/forest.ts 动态风雨与延迟雷声，src/game/data.ts 和 src/ui/{hud.ts,icons.ts,style.css} 增加六项天气与闪光开关。首次 tsc 报 TS2749（V 是值），改用 T.Vector3 后 npx tsc --noEmit 通过。新存档默认动态，老存档索引 0–2 保留。
+
+- B. src/world/animals.ts 的 Animals、fieldGuide 和模型实现鸟群栖息与惊飞、幸运彩羽、浅泳水豚、箭毒蛙、树懒，配合 src/world/world.ts 的闪蝶和萤火。src/game/{data.ts,game.ts,effects.ts} 接入发现存档、彩羽补发、巨树慢镜、尘雾，src/audio/forest.ts 合成鸟鸣和蛙声。src/ui/{hud.ts,style.css,jungle.woff2} 实现提示、环境图鉴及补字。npx tsc --noEmit、git diff --check 通过，font.py 仅报告换行未收录。
+
+- C. npx tsc --noEmit、npm run build、git diff --check 全部通过。Vite 7.3.8 构建 26 个模块，主入口 175.49 kB，保留 vite.config.js 的 base: './'，运行时无外部资源。/tmp/amazon-test/eco-images.py 检查本地字库覆盖 353 个中文与标点字符，缺失 0。图片工具在此环境只返回占位符，截图通过像素统计和 DOM 联合核对。
+- C. /tmp/amazon-test 下 bash runprod ecoplay.cjs phone 与 bash runprod ecoplay.cjs desktop 均通过。Playwright + Chromium 158 生产版触屏模拟 390×844 流畅画质、桌面 1120×700 均衡画质。首击 6 → 5、惊鸟、发现存档、六个天气选项、七项图鉴、手动雷暴与初霁、切回自动均通过，无页面错误、控制台报错或警告、失败请求或外部请求。截图 /mnt/data/eco-phone3.jpg、eco-phone4.jpg、eco-desktop3.jpg、eco-desktop4.jpg，3 为雷暴，4 为初霁。手机两张 RGB 均值分别为 84/96/89 和 124/116/83，桌面为 79/97/94 和 117/117/86。
+- C. bash withdev ecoplay.cjs logic 首次测试直接调用 Tree.damage 绕过了 Game.impact 的奖励登记且采样太早，造成测试 pending=-45、slow=false。改由命中流程驱动并在倾倒 1.16 秒时采样后通过。开发版步进跳过绘制，四轮晴、雾、阵雨、雷暴、初霁循环，雷声回调 6 次，彩虹透明度峰值 0.59，场景对象四次均为 410。降档时雨圈 144 → 36，保留两只鸟、三只蛙、河岸水豚、树懒和昆虫。固定随机数验证彩羽 +3，全部七种动物发现、巨树慢镜、奖励与原木清空通过。另四轮各 122 秒模拟后强制 GC，JS 堆字节 5683688、5690516、5699860、5706288，未见显著累积。该检查不覆盖长期显存泄漏。软件渲染器仅一核，重绘和大幅转场仍可能慢，未实测真机 FPS 或真人听感。
+- C. /mnt/data/amazon-forest.html 离线版由 node /tmp/amazon-test/offline.cjs 重建，ecoplay.cjs offline 用 file:// 打开并通过首击、动物发现与无网络请求验证。amazon-pages.zip 为最新 dist 和本地许可，amazon-source.zip 为源码和交接文档，两个归档均通过校验。测试脚本和日志在 /tmp/amazon-test，非游戏依赖，验收服务已退出。
+
+## 下一步
+本轮 A、B、C 已完成，无待修复的自动测试失败。可直接打开 /mnt/data/amazon-forest.html，或运行 npm run dev -- --port 5180。点击右上角雨林环境选择天气，向下滚动查看图鉴。默认动态流转一轮约 122 秒，老存档保留手动偏好。闪电亮光、震动与慢镜可以在设置中关闭。离线版和站点存档独立。
+后续若继续优化，优先用真机测雷暴、镜头转场与长时显存，并检查耳机和外放平衡。交接提示为「请先阅读项目根目录的 HANDOFF.md，核对当前代码与进度后，直接从「下一步」继续完成剩余任务。」
+
+---
+
+## 上轮目标与验收标准
 保留现有离线第一人称砍树、双模式、六件工具和旧存档，交付有精准暴击、落地与拾取反馈、稀有奖励、清晰成长和响应式引导的精美雨林小游戏。验收要求为 npx tsc --noEmit 和 npm run build 零报错，Playwright + Chromium 生产版桌面与触屏实玩、截图检查、无页面错误及外部依赖。
 
 ## 优化诊断（本轮开始前的基线）
@@ -45,7 +69,7 @@
 - bash withdev stress.cjs 跳过渲染和音频，模拟每件工具连续使用 120 秒，六件合计砍倒 352 棵，未出现超过 6 秒的寻路停滞。释放后再运行 20 秒，18 棵树均恢复存活，原木、木屑、火花全清空。最后一轮性能改动后又执行 physics.cjs 通过。
 - bash runprod finalextra.cjs 和直接打开 file:///mnt/data/amazon-forest.html 的 offline-test.cjs 均通过。测试强制使用非缓存渲染路径，模拟原木 9 加未收取 8，刷新结算 17，购买精钢手斧剩 1，空格砍伐耐久降到 4。本地独立 HTML 无网络请求。两个交付 ZIP 均完成完整性检查。
 
-## 下一步
+## 上轮交付
 本轮开发与自动验收已完成，无未修复的自动测试失败。下载 /mnt/data/amazon-forest.html，用支持 WebGL 2 的浏览器直接打开。源码开发运行 npm run dev -- --port 5180，构建后用 npm run preview -- --port 4180。发布 GitHub Pages 时解压 amazon-pages.zip，将 index.html 和 assets 放在发布目录同一级。验收用服务已退出。
 
 点击树干选树，按住鼠标、空格或右侧斧头连砍，点亮起的木纹可触发双倍伤害。WASD、方向键或左侧摇杆移动，拖动转身，滚轮缩放，B 商店，H 帮助，M 静音，Esc 关闭面板。

@@ -113,11 +113,13 @@ export class Drifts{
       scene.add(obj)
     }
   }
-  tick(t:number,trees:Tree[],night:boolean){
+  tick(t:number,trees:Tree[],night:boolean,wind:number,quality:number){
     const m=this.dummy
+    this.leaflets.count=[14,28,42][quality]
     this.origins.forEach((o,i)=>{
+      if(i>=this.leaflets.count)return
       const a=t*(.9+i%3*.35)+i*2.4
-      m.position.set(o.x+.73*sin(a)+.24*sin(t*2),8-(o.y+t*(.49+i%6*.069))%8,o.z+cos(a)*.63)
+      m.position.set(o.x+wind*((o.y+t*(.49+i%6*.069))%8)+.73*sin(a)+.24*sin(t*2),8-(o.y+t*(.49+i%6*.069))%8,o.z+cos(a)*.63)
       m.rotation.set(sin(a)*.93,a*1.6,cos(2*a))
       m.scale.setScalar((night?.36:.74)*Math.min(m.position.y*2,1))
       m.updateMatrix()

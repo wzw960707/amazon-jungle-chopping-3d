@@ -52,7 +52,7 @@ export class ForestAudio {
     const t=this.ctx.currentTime
     this.fx.gain.setTargetAtTime(this.settings.sound?.82:0,t,.026)
     this.bed.gain.setTargetAtTime(this.settings.sound&&this.settings.ambient?.64:0,t,this.settings.sound?.09:.018)
-    this.rain.gain.setTargetAtTime(this.settings.weather===2?.12:.012,t,.36)
+
   }
   pause(pause:boolean){
     if(pause)void this.ctx?.suspend()
@@ -73,7 +73,7 @@ export class ForestAudio {
     this.envelope(o,amp,t,length,ambient?.026:.003,ambient,pan)
     o.start(t);o.stop(t+length)
   }
-  private burst(f:number,end:number,amp:number,length:number,q=1,delay=0,rise=.003,pan=0){
+  private burst(f:number,end:number,amp:number,length:number,q=1,delay=0,rise=.003,pan=0,ambient=false){
     const c=this.ctx!,t=c.currentTime+delay,n=c.createBufferSource(),filter=c.createBiquadFilter()
     n.buffer=this.noise
     filter.type='bandpass'
@@ -81,7 +81,7 @@ export class ForestAudio {
     filter.frequency.setValueAtTime(f,t)
     filter.frequency.exponentialRampToValueAtTime(end,t+length)
     n.connect(filter)
-    this.envelope(filter,amp,t,length,rise,false,pan)
+    this.envelope(filter,amp,t,length,rise,ambient,pan)
     n.start(t,Math.random()*2);n.stop(t+length)
   }
   windup(fast:boolean){
@@ -152,12 +152,31 @@ export class ForestAudio {
     this.sweep(hz*2.02,hz*2,.035,.15,delay,false,-pan)
     this.burst(2180,640,.105,.068,2,delay)
   }
-  tick(){
+  chirp(kind:number){
+    if(!this.ctx||!this.settings.sound)return
+    const f=kind?1140:1960
+    for(let j=0;j<3;j++)this.sweep(f*(1+j*.13),f*(1.47-j*.19),.061,.23,j*.128,false,j*.36-.36)
+    this.rustle(.24)
+  }
+  croak(){
+    if(!this.ctx||!this.settings.sound||!this.settings.ambient)return
+    const f=560+Math.random()*240
+    for(let j=0;j<4;j++)this.sweep(f,f*.72,.042,.091,.063*j,true,-.36)
+  }
+  thunder(strength:number){
+    if(!this.ctx||!this.settings.sound||!this.settings.ambient)return
+    for(let i=0;i<5;i++){
+      const dt=.64+i*.31
+      this.burst(165-i*13,42,(1-i*.12)*strength*1.25,2.4,1.3,dt,.17+.08*i,-.5+i*.21,true)
+    }
+  }
+  tick(rain:number,wind:number){
     if(!this.ctx||!this.settings.sound||!this.settings.ambient)return
     const t=this.ctx.currentTime,night=this.settings.time===3
     if(t>this.nextWind){
       this.nextWind=t+.21
-      this.breeze.gain.setTargetAtTime(.082+.03*Math.sin(t*.53)+.018*Math.sin(t*1.2),t,.24)
+      this.rain.gain.setTargetAtTime(.01+.19*rain,t,.24)
+      this.breeze.gain.setTargetAtTime(.068+wind*.11+.03*Math.sin(t*.53)+.018*Math.sin(t*1.2),t,.24)
     }
     if(t>this.nextBug){
       this.nextBug=t+.41+Math.random()*(night?.47:2)

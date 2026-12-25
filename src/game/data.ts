@@ -25,7 +25,8 @@ export const axes = [
   {name:'灵魂激光锯', power:6, speed:3.5, range:5, splash:5.5, cost:250, trail:'#50fff1'},
 ]
 export const times = ['晨曦微光','热带正午','雨林日落','荧光之夜']
-export const weathers = ['晴朗','薄雾','微雨']
+export const weathers = ['热带晴空','林间薄雾','热带阵雨','雷暴暴雨','雨后初霁','动态天气']
+export const AUTO=5
 export const quality = ['流畅','均衡','高清']
 export const CUT = 1.26
 export interface Save {
@@ -34,6 +35,7 @@ export interface Save {
   felled: number
   critical: number
   golden: number
+  found: number[]
   owned: number[]
   axe: number
   fever: boolean
@@ -43,12 +45,13 @@ export interface Save {
   hints: boolean
   time: number
   weather: number
+  flashes: boolean
   quality: number
 }
 const key = 'amazon-forest-save-1'
 export function load(): Save {
-  const initial: Save = {wood:0,pending:0,felled:0,critical:0,golden:0,owned:[0],axe:0,fever:false,sound:true,ambient:true,
-    shake:true,hints:true,time:0,weather:0,quality:innerWidth < 700 || navigator.hardwareConcurrency<=2 ? 1 : 2}
+  const initial: Save = {wood:0,pending:0,found:[],felled:0,critical:0,golden:0,owned:[0],axe:0,fever:false,sound:true,ambient:true,
+    shake:true,hints:true,time:0,weather:AUTO,flashes:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:innerWidth < 700 || navigator.hardwareConcurrency<=2 ? 1 : 2}
   try {
     const data = JSON.parse(localStorage.getItem(key) || '{}')
     for (const k of Object.keys(initial) as (keyof Save)[]) {
@@ -58,6 +61,7 @@ export function load(): Save {
     // A reload between the fall and the final pickup must not lose a reward.
     if(Number.isSafeInteger(data.pending)&&data.pending>0&&Number.isSafeInteger(initial.wood+data.pending))
       initial.wood+=data.pending
+    if(Array.isArray(data.found))initial.found=[0,1,2,3,4,5,6].filter(i=>data.found.includes(i))
     if (Array.isArray(data.owned)) initial.owned=axes.map((_,i)=>i).filter(i=>!i || data.owned.includes(i))
     if (initial.owned.includes(data.axe)) initial.axe=data.axe
     for (const [k,choices] of [['time',times],['weather',weathers],['quality',quality]] as const)

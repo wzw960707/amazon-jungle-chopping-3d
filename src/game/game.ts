@@ -5,6 +5,7 @@ import { bank } from '../world/land'
 import { World } from '../world/world'
 import type { Tree } from '../world/tree'
 import { axes, load, rankIndex, save } from './data'
+import { Animals } from '../world/animals'
 import { Aim } from './aim'
 import { AxeView } from './axe'
 import { Effects } from './effects'
@@ -24,6 +25,9 @@ export class Game {
   camera=new T.PerspectiveCamera(innerWidth<innerHeight?69:62,1,.045,69)
   player=new V(0,0,innerWidth<innerHeight?4.05:3.55)
   audio=new ForestAudio(this.data)
+  animals=new Animals(this.world,this.data,this.audio)
+  private slow=0
+  get cinematic(){return this.slow>0}
   hands=new AxeView()
   input:Input
   target?:Tree
@@ -69,6 +73,7 @@ export class Game {
     this.camera.layers.enable(1)
     this.input=new Input(canvas,()=>this.audio.unlock(),k=>this.onKey(k))
     document.body.classList.toggle('lite',!!this.cache)
+    this.world.weather.onThunder=s=>this.audio.thunder(s)
     this.renderer.autoClear=false
     this.configure()
     window.addEventListener('resize',()=>this.resize())
@@ -92,6 +97,7 @@ export class Game {
   }
   configure(){
     this.audio.configure()
+    this.world.weather.flashes=this.data.flashes
     if(!this.data.fever)this.combo=this.heat=this.feverTime=0
     if(this.quality!==this.data.quality){
       this.quality=this.data.quality
@@ -228,6 +234,7 @@ export class Game {
         }
       }
     }
+    this.animals.disturb(tree,this.time)
     this.idle=0
     const power=this.tool.power*(this.critical?2:1)
     this.contact.copy(this.aim.screen)
@@ -303,11 +310,16 @@ export class Game {
     }
     let changing=false
     for(const tree of this.world.trees){
+      const epic=tree.gold||tree.kind===4
+      const before=tree.timer
       if(tree.tick(dt)){
+        this.animals.disturb(tree,this.time,true)
         this.effects.land(tree)
         this.audio.crash()
         this.shake=.093
       }
+      const beat=(.69+tree.h*.043)*.83
+      if(epic&&tree.state==='falling'&&before<beat&&tree.timer>=beat&&this.data.shake)this.slow=.63
       if(tree.state==='falling'||tree.state==='growing'||(tree.state==='stump'&&tree.timer<.5))changing=true
     }
     if((changing&&!this.cache&&this.time-this.shadowFrame>.075)||(this.activeShadow&&!changing)){
@@ -326,12 +338,13 @@ export class Game {
     this.glanceY+=(this.input.lookY-this.glanceY)*dt*7
     this.camera.rotation.set(this.pitch-this.glanceY+cos(this.time*72)*tremor*.23,
       -this.yaw-this.glanceX+sin(this.time*88)*tremor*.16,sin(this.time*97)*tremor*.2+bob*.009,'YXZ')
-    const fov=62+this.input.zoom+(this.frenzy?5:0)+(innerWidth<innerHeight?7:0)
+    const fov=62+this.input.zoom-(this.cinematic?5:0)+(this.frenzy?5:0)+(innerWidth<innerHeight?7:0)
     this.camera.fov+=(fov-this.camera.fov)*Math.min(1,dt*9)
     this.camera.updateProjectionMatrix()
     this.camera.updateMatrixWorld()
     this.aim.update(this.target,this.player,this.camera,this.time)
     this.world.tick(dt,this.time,this.camera)
+    this.animals.tick(dt,this.time,this.camera)
     this.hands.tick(this.time,Math.max(0,this.swing),bob,this.frenzy,this.struck?this.contact:this.aim.screen)
   }
   // Bound the number of frames in flight on slower GPUs. Simulation and
@@ -345,6 +358,7 @@ export class Game {
       gl.deleteSync(this.fence)
     }
     this.renderer.clear()
+    if(this.cache)this.cache.weather(this.world.weather.cover,this.world.weather.clear,this.world.weather.flash)
     if(this.cache)this.cache.draw(this.renderer,this.world.scene,this.camera,this.target,
       this.dirty,this.world.trees)
     else this.renderer.render(this.world.scene,this.camera)
@@ -358,12 +372,13 @@ export class Game {
     requestAnimationFrame(this.frame)
     let dt=this.last?Math.min((ms-this.last)/1000,.24):1/60
     this.last=ms
-    this.audio.tick()
+    this.audio.tick(this.world.weather.rain,this.world.weather.wind)
     if(document.hidden)return
     if(!this.paused){
       while(dt>.00001){
         const step=Math.min(dt,1/60)
-        this.update(step)
+        this.slow=Math.max(0,this.slow-step)
+        this.update(this.cinematic?step*.48:step)
         dt-=step
       }
     }

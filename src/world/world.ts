@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Batch, V, C, seed, tint, sin, cos, glow, matte, unlit } from './geo'
 import { butterflyWing } from './plants'
 import { stream, lightShafts, Drifts } from './light'
+import { Weather, gust } from './weather'
 import { land } from './land'
 import type { Save } from '../game/data'
 
@@ -21,7 +22,9 @@ export class World{
   river=stream(this.flow)
   private drifts=new Drifts(this.scene,this.trees)
   foam=new T.Group()
-  rain:T.LineSegments
+  weather=new Weather(this.scene)
+  time=0
+  rain:T.LineSegments<T.BufferGeometry,T.LineBasicMaterial>
   dust:T.Points<T.BufferGeometry,T.PointsMaterial>
   rays=lightShafts()
   shine:T.Sprite
@@ -43,16 +46,23 @@ export class World{
     // Soft, moving gaps of light through the canopy, in world coordinates.
     matte.onBeforeCompile=(s)=>{
       s.uniforms.wind=this.wind
-      s.vertexShader='uniform float wind; varying vec3 wp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      s.uniforms.wet=this.weather.wet
+      s.uniforms.clockTime=this.flow
+      s.vertexShader='uniform float clockTime,wind; varying vec3 wp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        float height=(modelMatrix*vec4(transformed,1.)).y;
-        transformed.x+=wind*smoothstep(3.5,12.,height)*.115;
+        vec3 loc=(modelMatrix*vec4(transformed,1.)).xyz;
+        float wave=wind*(.68+.53*sin(clockTime*2.4-loc.x*.83-loc.z*.41));
+        float greenery=smoothstep(.0,.15,color.g-color.r);
+        float flex=smoothstep(2.,10.,loc.y)*.32+greenery*smoothstep(.02,1.6,loc.y)*.09;
+        transformed.xz+=vec2(1.,.42)*flex*wave;
       `).replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nwp=(modelMatrix*vec4(transformed,1.)).xyz;')
-      s.fragmentShader='uniform float wind; varying vec3 wp;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      s.fragmentShader='uniform float wind,wet; varying vec3 wp;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 q=wp.xz+vec2(wp.y*.57,wp.y*.26);
         float w=sin(q.x*4.5+wind)+cos(q.y*5.2+q.x*1.1)+sin(7.*q.y-3.*q.x+wind*.5)+.52*sin(q.x*13.5+q.y*16.);
         outgoingLight *= mix(vec3(.72,.84,.98),vec3(1.52,1.36,1.04),smoothstep(.39,1.94,w))
           *mix(.78,1.04,smoothstep(-.1,2.,wp.y));
+        float gleam=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
+        outgoingLight=mix(outgoingLight,outgoingLight*vec3(.69,.78,.85)+vec3(.26,.4,.5)*gleam*(.49+.32*sin(q.x*12.+q.y*4.)),wet);
         #include <opaque_fragment>`)
     }
     const rnd=seed(56)
@@ -109,22 +119,20 @@ export class World{
   configure(data:Save,renderer:T.WebGLRenderer){
     const {time,weather,quality}=data, l=light[time]
     this.night=time===3
-    this.rain.visible=this.raining=weather===2
-    this.fog.color.set(l.fog).lerp(new C(0xa8bec6),this.raining?.37:0)
-    this.fog.density=[.061,.103,.076][weather]
-    ;(this.scene.background as T.Color).set(l.sky)
+    this.time=time
+    this.weather.quality=quality
+    this.weather.flashes=data.flashes
+    this.weather.select(weather)
+    this.dust.geometry.setDrawRange(0,[220,460,720][quality])
     this.sun.color.set(l.sun)
     this.sun.position.set(l.x,l.y,8)
-    this.sun.intensity=l.power*[1,.75,.43][weather]
+    this.illuminate()
     this.hemi.color.set(l.top)
     this.hemi.groundColor.set(l.bottom)
-    this.hemi.intensity=l.ambient
     this.river.color.set(this.night?0x147195:time===2?0x498d97:0x15adac)
     this.river.emissiveIntensity=this.night?.24:.32
     this.dust.material.color.set(this.night?0x76ffef:0xffec86)
-    this.dust.material.size=this.night?.33:.16
-    this.rays.visible=this.shine.visible=!this.night&&weather!==2
-    this.shine.material.opacity=time===1?.27:.71
+    this.dust.material.size=time>=2?.34:.16
     this.shine.material.color.set(l.sun)
     this.rays.scale.x=time===2?-1:1
     this.rays.material.color.set(time===2?0xffaf4a:0xfff0b4)
@@ -140,15 +148,39 @@ export class World{
     this.sun.shadow.autoUpdate=false
     this.sun.shadow.needsUpdate=true
   }
+  private tint=new C()
+  private illuminate(){
+    const w=this.weather,l=light[this.time],sky=this.scene.background as T.Color
+    this.raining=this.rain.visible=w.rain>.01
+    this.fog.color.set(l.fog).lerp(this.tint.set(this.night?0x253348:0x7594ad),w.cover*.85)
+      .lerp(this.tint.set(this.night?0x506380:0xffdda3),w.clear*.44)
+    this.fog.density=.061+.046*w.mist+.018*w.storm
+    sky.set(l.sky).lerp(this.tint.set(this.night?0x111e42:0x485974),w.cover)
+      .lerp(this.tint.set(0xd7ecff),w.flash)
+    this.sun.intensity=l.power*(1-.84*w.cover+.33*w.clear)+w.flash*4
+    this.hemi.intensity=l.ambient*(1-.33*w.cover)+w.flash*2
+    this.sun.color.set(l.sun).lerp(this.tint.set(0xffcf73),.41*w.clear)
+    this.hemi.color.set(l.top).lerp(this.tint.set(0x9fc3f4),w.cover*.64)
+    this.rays.visible=this.shine.visible=!this.night&&w.cover<.69
+    this.shine.material.opacity=(this.time===1?.32:.67)*(1-w.cover)+w.clear*.27
+    this.rays.material.color.set(this.time===2?0xffaf4a:0xfff0b4).lerp(this.tint.set(0xffbf50),w.clear)
+  }
   tick(dt:number,t:number,cam:T.Camera){
+    const w=this.weather
+    w.tick(dt,t,cam,this.night)
+    this.illuminate()
     this.flow.value=t
-    this.wind.value=sin(t*.36)*.42
-    this.drifts.tick(t,this.trees,this.night)
+    this.wind.value=gust(t,w.wind)
+    this.drifts.tick(t,this.trees,this.night,w.wind,w.quality)
     this.rays.position.x=sin(t*.24)*.21
-    this.rays.material.opacity=.162+sin(t*.95)*.023
+    this.rays.material.opacity=(.162+sin(t*.95)*.023)*(1-w.cover)+w.clear*.24
     this.foam.position.z=sin(t*.59)*.44
-    this.dust.position.set(sin(t*.53)*.46,sin(t)*.19,cos(t*.61)*.39)
-    this.dust.material.opacity=.84+.16*sin(t*2.1)
+    this.dust.position.set(sin(t*.53)*.46+w.wind*1.1,sin(t)*.19,cos(t*.61)*.39)
+    this.dust.material.opacity=(.84+.16*sin(t*2.1))*(1-.66*w.rain)
+    if(this.time>=2){
+      this.dust.material.size=.34+.085*sin(t*2.6)
+      this.dust.material.opacity=.72+.26*sin(t*1.89)
+    }
     this.butterflies.forEach((b,i)=>{
       b.rotation.y=t*.8+i
       b.position.y=1.34+sin(t*1.47+i*15)*.43
@@ -161,9 +193,14 @@ export class World{
     if(this.raining){
       this.rain.position.set(cam.position.x,0,cam.position.z)
       const pos=this.rain.geometry.getAttribute('position')
-      for(let i=0;i<pos.count;i+=2){
-        const h=(pos.getY(i)-dt*9+11)%11
-        pos.setY(i,h);pos.setY(i+1,h+.25)
+      const count=Math.ceil([540,1340,2000][w.quality]*w.rain)*2
+      this.rain.geometry.setDrawRange(0,count)
+      this.rain.material.opacity=.18+w.rain*.32
+      for(let i=0;i<count;i+=2){
+        const h=(pos.getY(i)-dt*(8+w.rain*5)+11)%11
+        const x=(pos.getX(i)+13+dt*4*w.wind)%26-13
+        pos.setXYZ(i,x,h,pos.getZ(i))
+        pos.setXYZ(i+1,x-.15*w.wind,h+.28+w.rain*.17,pos.getZ(i))
       }
       pos.needsUpdate=true
     }

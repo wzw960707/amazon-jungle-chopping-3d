@@ -84,12 +84,13 @@ export class Effects{
     this.wave.material.color.set(tree.gold?0xffb81b:0xffe6ab)
     this.scatter(at(.5),43,1.6)
     this.scatter(at(.83),37,1.4,true)
-    for(let j=0;j<22;j++){
+    const epic=tree.gold||tree.kind===4
+    for(let j=0;j<(epic?36:22);j++){
       const obj=new T.Sprite(this.haze.clone())
       obj.layers.set(1)
       obj.position.copy(at(Math.random())).y=.24
       if(tree.gold)obj.material.color.set(0xffb439)
-      this.dust.push({obj,life:1,delta:polar(j*2.4,1+Math.random()*2,.5+Math.random())})
+      this.dust.push({obj,life:1,delta:polar(j*2.4,(epic?2.5:1)+Math.random()*2,.5+Math.random())})
       this.scene.add(obj)
     }
     const n=tree.gold?14:Math.min(8,Math.floor(tree.h*.76),tree.info.wood)

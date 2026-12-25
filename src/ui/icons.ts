@@ -1,4 +1,7 @@
 const shapes={
+  storm:'<path d="M6 15A5 5 0 0 1 6 5a6 6 0 0 1 11 2 4 4 0 1 1 1 8M13 10l-4 6h5l-4 6"/>',
+  rainbow:'<path d="M2 18a10 10 0 1 1 20 0M5 18a7 7 0 1 1 14 0M8 18a4 4 0 1 1 8 0"/>',
+  cycle:'<path d="M3 11a9 9 0 0 1 16-5l2 3M16 9h5V4M21 13a9 9 0 0 1-16 5l-2-3M8 15H3v5"/>',
   hand:'<path d="M8 11V5a2 2 0 0 1 4 0v6-2a1.8 1.8 0 0 1 3.6 0v2a1.8 1.8 0 0 1 3.6 0v1a1.65 1.65 0 0 1 3.3 0v3q0 7-7 7h-2q-3 0-5-2l-6-7a2 2 0 0 1 3-2l2.5 2z"/>',
   sparkle:'<path d="M11 1C12 9 14 11 21 12C14 13 12 15 11 23C10 15 8 13 1 12C8 11 10 9 11 1" fill="currentColor" stroke="none"/><path d="M20 2v4m-2-2h4"/>',
   sun:'<circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 1v2M12 21v2M1 12h2M21 12h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5M4.2 19.8l1.5-1.5M18.3 5.7l1.5-1.5"/>',
